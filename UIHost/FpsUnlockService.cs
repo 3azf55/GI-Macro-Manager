@@ -67,6 +67,12 @@ internal sealed class FpsUnlockService : IDisposable
             _status = "waiting";
             _message = "Start the game to apply the selected frame-rate target.";
         }
+        // A previous session may still have a mapping. Publish the disabled
+        // state there, but don't create a global mapping just to start the UI.
+        if (!_enabled)
+        {
+            EnsureSharedMemory();
+        }
         WriteIpcSettings();
 
         _monitorTask = Task.Run(MonitorAsync);
@@ -197,6 +203,14 @@ internal sealed class FpsUnlockService : IDisposable
             return;
         }
 
+        if (!_enabled)
+        {
+            WriteIpcSettings();
+            _status = "disabled";
+            _message = "Enable the limiter, then start the game.";
+            return;
+        }
+
         if (!EnsureSharedMemory())
         {
             _status = "error";
@@ -205,13 +219,6 @@ internal sealed class FpsUnlockService : IDisposable
         }
 
         WriteIpcSettings();
-        if (!_enabled)
-        {
-            _status = "disabled";
-            _message = "Enable the limiter, then start the game.";
-            return;
-        }
-
         var processId = FindGameProcessId();
         if (processId == 0)
         {
@@ -309,10 +316,9 @@ internal sealed class FpsUnlockService : IDisposable
 
         try
         {
-            _sharedMemory = MemoryMappedFile.CreateOrOpen(
-                SharedMemoryName,
-                IpcSize,
-                MemoryMappedFileAccess.ReadWrite);
+            _sharedMemory = _enabled
+                ? MemoryMappedFile.CreateOrOpen(SharedMemoryName, IpcSize, MemoryMappedFileAccess.ReadWrite)
+                : MemoryMappedFile.OpenExisting(SharedMemoryName, MemoryMappedFileRights.ReadWrite);
             _sharedMemoryView = _sharedMemory.CreateViewAccessor(
                 0,
                 IpcSize,
@@ -320,7 +326,7 @@ internal sealed class FpsUnlockService : IDisposable
             return true;
         }
         catch (Exception exception) when (
-            exception is IOException or UnauthorizedAccessException or PlatformNotSupportedException)
+            exception is IOException or UnauthorizedAccessException or PlatformNotSupportedException or InvalidOperationException)
         {
             _sharedMemoryView?.Dispose();
             _sharedMemory?.Dispose();
@@ -332,7 +338,7 @@ internal sealed class FpsUnlockService : IDisposable
 
     private void WriteIpcSettings()
     {
-        if (!EnsureSharedMemory())
+        if (_sharedMemoryView is null && (!_enabled || !EnsureSharedMemory()))
         {
             return;
         }

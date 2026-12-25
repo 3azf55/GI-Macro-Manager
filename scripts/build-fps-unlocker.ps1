@@ -78,6 +78,11 @@ function Find-PortableSetupScript {
     throw "No x64 MSVC setup script was found under '$Root'. Expected setup_x64.bat or vcvars64.bat."
 }
 
+# Optional checkout-specific toolchain. Explicit arguments and MSVC_PORTABLE_ROOT take precedence.
+$LocalRootFile = Join-Path $PSScriptRoot "msvc-root.local.txt"
+if ([string]::IsNullOrWhiteSpace($PortableMsvcRoot) -and (Test-Path -LiteralPath $LocalRootFile -PathType Leaf)) {
+    $PortableMsvcRoot = [IO.File]::ReadAllText($LocalRootFile).Trim()
+}
 $UsePortableCompiler = -not [string]::IsNullOrWhiteSpace($PortableMsvcRoot)
 if ($UsePortableCompiler) {
     $PortableSetup = Find-PortableSetupScript -Root $PortableMsvcRoot

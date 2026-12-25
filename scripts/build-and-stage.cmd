@@ -2,6 +2,8 @@
 setlocal
 title Macro Manager Builder
 
+rem Let Windows PowerShell load its own modules even when launched from pwsh.
+set "PSModulePath="
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0build-and-stage.ps1"
 if errorlevel 1 (
   echo.

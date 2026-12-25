@@ -42,14 +42,18 @@ function Get-ExactRelativeFiles {
 
 Write-Host "Validating source tree..." -ForegroundColor Cyan
 
-$enginePath = Join-Path $Root 'UMM.Engine.ahk'
+$enginePath = Join-Path $Root 'GI Macro Manager.ahk'
 $projectPath = Join-Path $Root 'UIHost\UMM.UI.csproj'
 $buildInfoPath = Join-Path $Root 'UIHost\ui\build-info.json'
 $registryPath = Join-Path $Root 'Macros\registry.ini'
 $appJsPath = Join-Path $Root 'UIHost\ui\app.js'
 $stylesPath = Join-Path $Root 'UIHost\ui\styles.css'
 $indexPath = Join-Path $Root 'UIHost\ui\index.html'
+$iconPath = Join-Path $Root 'Assets\icons\GIMM.ico'
+$lightBackgroundPath = Join-Path $Root 'UIHost\ui\assets\background-light.jpg'
+$darkBackgroundPath = Join-Path $Root 'UIHost\ui\assets\background-dark.png'
 $mainFormPath = Join-Path $Root 'UIHost\MainForm.cs'
+$calibrationProfilesPath = Join-Path $Root 'UIHost\VisualCalibrationProfiles.cs'
 $updateServicePath = Join-Path $Root 'UIHost\UpdateService.cs'
 $bridgeProtocolPath = Join-Path $Root 'UIHost\BridgeProtocol.cs'
 $macroEditorServicePath = Join-Path $Root 'UIHost\MacroEditorService.cs'
@@ -77,14 +81,14 @@ $presentMonLicensePath = Join-Path $Root 'PresentMon\LICENSE.txt'
 $presentMonNoticesPath = Join-Path $Root 'PresentMon\THIRD_PARTY.txt'
 $presentMonReadmePath = Join-Path $Root 'PresentMon\README.md'
 
-foreach ($required in @($gameDllSettingsPath, $gameLaunchServicePath, $launcherProgramPath, $enginePath, $projectPath, $buildInfoPath, $registryPath, $appJsPath, $stylesPath, $indexPath, $mainFormPath, $updateServicePath, $bridgeProtocolPath, $macroEditorServicePath, $keyboardRecordingServicePath, $appManifestPath, $runtimePath, $releaseWorkflowPath, $licensePath, $creditsPath, $fpsServicePath, $fpsMonitorServicePath, $fpsOverlayPath, $fpsNativePath, $fpsProjectPath, $fpsLicensePath, $fpsBuildScriptPath, $stageBuildScriptPath, $noticesPath, $characterLibraryPath, $presentMonPath, $presentMonLicensePath, $presentMonNoticesPath, $presentMonReadmePath)) {
+foreach ($required in @($gameDllSettingsPath, $gameLaunchServicePath, $launcherProgramPath, $enginePath, $projectPath, $buildInfoPath, $registryPath, $appJsPath, $stylesPath, $indexPath, $iconPath, $lightBackgroundPath, $darkBackgroundPath, $mainFormPath, $calibrationProfilesPath, $updateServicePath, $bridgeProtocolPath, $macroEditorServicePath, $keyboardRecordingServicePath, $appManifestPath, $runtimePath, $releaseWorkflowPath, $licensePath, $creditsPath, $fpsServicePath, $fpsMonitorServicePath, $fpsOverlayPath, $fpsNativePath, $fpsProjectPath, $fpsLicensePath, $fpsBuildScriptPath, $stageBuildScriptPath, $noticesPath, $characterLibraryPath, $presentMonPath, $presentMonLicensePath, $presentMonNoticesPath, $presentMonReadmePath)) {
     Assert-True (Test-Path $required -PathType Leaf) "Required source file is missing: $required"
     Assert-True ((Get-Item -LiteralPath $required).Length -gt 0) "Required source file is empty: $required"
 }
 
 $engineText = [System.IO.File]::ReadAllText($enginePath) -replace "`r`n?", "`n"
 $engineMatch = [regex]::Match($engineText, 'global AppVersion := "([^"]+)"')
-Assert-True $engineMatch.Success 'Could not read AppVersion from UMM.Engine.ahk.'
+Assert-True $engineMatch.Success 'Could not read AppVersion from GI Macro Manager.ahk.'
 
 $projectXml = [xml][System.IO.File]::ReadAllText($projectPath)
 $projectVersion = 'v' + [string]$projectXml.Project.PropertyGroup.Version
@@ -116,7 +120,6 @@ foreach ($match in $scriptMatches) {
     Assert-True ($trackedCase -ccontains $relative) "Registry script path is missing or has incorrect letter case: $relative"
 }
 
-$allowedTagValues = @('60 FPS', '120 FPS', '240 FPS', 'TESTING')
 function Test-MacroTags {
     param([AllowEmptyString()][string]$Value)
 
@@ -128,11 +131,11 @@ function Test-MacroTags {
     if ($tags.Count -eq 0 -or @($tags | Select-Object -Unique).Count -ne $tags.Count) {
         return $false
     }
-    if (@($tags | Where-Object { $allowedTagValues -cnotcontains $_ }).Count -gt 0) {
+    if ($Value.Length -gt 128 -or $Value -match '[\p{Cc}=|]') {
         return $false
     }
 
-    return @($tags | Where-Object { $_ -like '* FPS' }).Count -le 1
+    return $true
 }
 $comboSections = [regex]::Matches(
     $registryText,
@@ -194,7 +197,7 @@ foreach ($line in [System.IO.File]::ReadAllLines($characterLibraryPath)) {
     Assert-True (-not $configuredCharacters.ContainsKey($name.ToLowerInvariant())) "Duplicate configured character: $name"
     Assert-True (Test-Path (Join-Path $Root "Assets\portraits\$portrait") -PathType Leaf) "Configured portrait is missing: $portrait"
     if (-not [string]::IsNullOrWhiteSpace($icon)) {
-        Assert-True (Test-Path (Join-Path $Root "Assets\icons\$icon") -PathType Leaf) "Configured icon is missing: $icon"
+        Assert-True ($icon -notmatch '[\\/]' -and -not $icon.Contains('..') -and $icon.EndsWith('.ico', [StringComparison]::OrdinalIgnoreCase)) "Invalid configured icon filename: $icon"
     }
     $configuredCharacters[$name.ToLowerInvariant()] = $true
 }
@@ -212,6 +215,7 @@ Assert-True (-not (Test-Path (Join-Path $Root 'docs\REPOSITORY_INVENTORY.md'))) 
 $assetFiles = @($trackedCase | Where-Object { $_ -like 'Assets/*' })
 $webFiles = @(
     (Join-Path $Root 'UIHost\ui\styles.css')
+    (Join-Path $Root 'UIHost\ui\overrides.css')
     (Join-Path $Root 'UIHost\ui\index.html')
     (Join-Path $Root 'UIHost\ui\app.js')
 )
@@ -235,7 +239,7 @@ $deadEngineHelpers = @('ShouldContinue', 'PreciseSleep', 'WaitUntil', 'Q_Down', 
 $deadEngineHelpers += @('WebUI_OnCopyData', 'MacroCatalog_ReadRunnerMetadata', 'ToggleSkipStopMode', 'GetCharacterPortraitPath', 'GetShortPathLabel', 'IsIconImagePath')
 foreach ($name in $deadEngineHelpers) {
     Assert-True (-not [regex]::IsMatch($engineText, "(?m)^$([regex]::Escape($name))\(")) `
-        "Dead child-runtime helper remains in UMM.Engine.ahk: $name"
+        "Dead child-runtime helper remains in GI Macro Manager.ahk: $name"
 }
 
 $childAhkText = Get-ChildItem (Join-Path $Root 'Macros') -Recurse -File -Filter '*.ahk' |
@@ -243,7 +247,7 @@ $childAhkText = Get-ChildItem (Join-Path $Root 'Macros') -Recurse -File -Filter 
 Assert-True (-not [regex]::IsMatch(($childAhkText -join "`n"), '(?i)\*RunAs|\bA_IsAdmin\b')) `
     'Bundled macro sources must inherit the engine token and must not self-elevate independently.'
 Assert-True ([regex]::IsMatch($engineText, '(?m)^if \(!A_IsAdmin\) \{$')) `
-    'UMM.Engine.ahk must enforce the Administrator startup policy.'
+    'GI Macro Manager.ahk must enforce the Administrator startup policy.'
 Assert-True ($engineText.Contains('DllCall("GetCommandLine", "Str")') -and $engineText.Contains('/restart')) `
     'The Administrator relaunch must use a /restart command-line guard.'
 Assert-True ([regex]::Matches($engineText, '(?i)\*RunAs').Count -eq 2) `
@@ -289,7 +293,21 @@ foreach ($runnerFile in $generatedRunnerFiles) {
     if (-not $runnerText.Contains('Macro Manager generated runner v5')) {
         continue
     }
-    foreach ($setting in $generatedPerformanceSettings) {
+    $runnerSettings = $generatedPerformanceSettings
+    if ($runnerFile.Directory.Parent.Name -eq 'Anastasya') {
+        $source = [IO.File]::ReadAllText((Join-Path $runnerFile.DirectoryName 'source.ahk'))
+        $included = $runnerText.Contains('#Include %A_ScriptDir%\source.ahk')
+        $playbackScripts = @($source)
+        if (-not $included) {
+            $playbackScripts += $runnerText
+            $runnerSettings = $generatedPerformanceSettings -replace 'Priority,, High', 'Priority,, AboveNormal'
+        }
+        foreach ($code in $playbackScripts) {
+            Assert-True ($code.Contains('CreateWaitableTimerExW') -and $code.Contains('Process, Priority,, AboveNormal') -and
+                -not $code.Contains('Process, Priority,, High')) "Unexpected playback settings in $($runnerFile.DirectoryName)"
+        }
+    }
+    foreach ($setting in $runnerSettings) {
         Assert-True ($runnerText.Contains($setting)) `
             "Generated runner is missing performance setting '$setting': $($runnerFile.FullName)"
     }
@@ -343,18 +361,40 @@ Assert-True (-not $indexText.Contains('Records keys, mouse buttons, and exact de
     'The recorder card copy must stay compact and its rounded overlay must auto-hide when idle.'
 Assert-True ($indexText.Contains('id="macroClearAllButton"') -and `
             $appJsText.Contains('function clearAllMacroEditorEvents()') -and `
-            $appJsText.Contains("addEventListener('click', clearAllMacroEditorEvents)")) `
+            $appJsText.Contains("addEventListener('click', requestClearAllMacroEditorEvents)")) `
     'The visual editor must provide a functional Clear all events action.'
 Assert-True ($indexText.Contains('id="toggleMacroDetailsButton"') -and `
-            $indexText.Contains('id="macroEditorDetailsToggleLabel"') -and `
+            -not $indexText.Contains('id="macroEditorDetailsToggleLabel"') -and `
+            $indexText.Contains('id="macroDetailsRail"') -and `
             $indexText.Contains('aria-controls="macroEditorDetails"') -and `
-            $stylesText.Contains('min-width: 96px;') -and `
-            $stylesText.Contains('flex: 0 0 auto;') -and `
+            $stylesText.Contains('.macro-editor-details-rail {') -and `
             $stylesText.Contains('.macro-editor-details-toggle-icon {') -and `
             $appJsText.Contains('function updateMacroDetailsToggle(collapsed)') -and `
             $appJsText.Contains("shell.classList.toggle('details-collapsed')") -and `
-            $appJsText.Contains("setAttribute('aria-pressed', String(collapsed))")) `
-    'The visual editor must provide an accessible macro-details collapse control.'
+            $appJsText.Contains("setAttribute('aria-expanded', String(!collapsed))")) `
+    'The visual editor must provide an accessible icon control on the left details rail.'
+Assert-True ($stylesText.Contains('width: 100vw;') -and `
+            $stylesText.Contains('height: 100vh;') -and `
+            -not $stylesText.Contains('body.macro-editor-desktop') -and `
+            -not $indexText.Contains('maximizeMacroEditorButton') -and `
+            -not $indexText.Contains('data-macro-resize') -and `
+            -not $appJsText.Contains('macroEditorDesktopMode') -and `
+            -not $mainFormText.Contains('new MacroEditorForm(')) `
+    'The macro editor must fill the main app viewport without an independent window or resize controls.'
+Assert-True ($indexText.Contains('id="macroClearModal"') -and `
+            $appJsText.Contains("addEventListener('click', requestClearAllMacroEditorEvents)") -and `
+            $appJsText.Contains('confirmMacroClearButton') -and `
+            $appJsText.Contains('function macroPressGroupAt(events, index)') -and `
+            $appJsText.Contains('function renderMacroTimingBar()') -and `
+            -not $appJsText.Contains('data-insert-before=') -and `
+            $indexText.Contains('<details class="macro-recorder"') -and `
+            $stylesText.Contains('.macro-drag-handle {')) `
+    'Compact timeline controls must include safe clear, presentation groups, timings, no between-row plus buttons and collapsible recording.'
+Assert-True ($mainFormText.Contains('private void EnterMacroEditorFullscreen()') -and `
+            $mainFormText.Contains('private void ExitMacroEditorFullscreen()') -and `
+            $mainFormText.Contains('_macroEditorWindowPlacement?.Bounds') -and `
+            $mainFormText.Contains('Screen.FromControl(this).Bounds')) `
+    'The in-app editor must enter full screen and preserve the prior window placement.'
 Assert-True ($indexText.Contains('id="macroTriggerCaptureButton"') -and `
             $indexText.Contains('Choose custom hotkey') -and `
             -not $indexText.Contains('Runs this macro directly') -and `
@@ -431,7 +471,7 @@ Assert-True ($engineText.Contains('MacroCatalog_FindComboByIdentity(characterNam
 Assert-True (-not $engineText.Contains('MsgBox, 52, Import AutoHotkey macro')) `
     'Macro import must not display the removed confirmation prompt.'
 Assert-True (-not [regex]::IsMatch($engineText, '(?m)(?:\breturn\b|:=|\bif\b)[^\n]*\(\n[ \t]+[A-Za-z_]')) `
-    'UMM.Engine.ahk contains an expression-style function call split after an opening parenthesis; AutoHotkey v1 may parse the next line as an unrecognized action.'
+    'GI Macro Manager.ahk contains an expression-style function call split after an opening parenthesis; AutoHotkey v1 may parse the next line as an unrecognized action.'
 Assert-True (-not $appJsText.Contains('Select this macro')) `
     'Macro cards without a description must not display placeholder text.'
 Assert-True (-not $appJsText.Contains('button.dataset.tooltip')) `
@@ -508,32 +548,30 @@ Assert-True ($indexText.Contains('class="sidebar-icon-toggle sound-feedback-togg
             -not $indexText.Contains('id="themeLabel"') -and `
             -not $stylesText.Contains('.sidebar-footer::after {') -and `
             [regex]::IsMatch($stylesText, '(?s)\.sidebar-footer\s*\{[^}]*justify-content:\s*center;') -and `
-            [regex]::IsMatch($stylesText, '(?s)\.sidebar-icon-toggle\s*\{[^}]*width:\s*42px;[^}]*height:\s*40px;[^}]*flex:\s*0 0 42px;[^}]*border-radius:\s*14px;') -and `
+            [regex]::IsMatch($stylesText, '(?s)\.sidebar-icon-toggle\s*\{[^}]*width:\s*42px;[^}]*height:\s*40px;[^}]*flex:\s*0 0 42px;[^}]*border-radius:\s*9px;') -and `
             $stylesText.Contains('.theme-toggle.is-active {') -and `
             $appJsText.Contains('toggle.classList.toggle("is-active", isDark);')) `
     'Sound and theme must remain separate centered icon-only controls with interface-matched rounded corners and distinct active states.'
 Assert-True ($indexText.Contains('id="languageMenuButton"') -and `
             $indexText.Contains('id="languageMenuPopover"') -and `
             $indexText.Contains('<circle cx="12" cy="12" r="9"') -and `
+            $indexText.Contains('data-language="default"') -and `
             $indexText.Contains('data-language="en"') -and `
+            $indexText.Contains('data-language="ja"') -and `
             -not $indexText.Contains('title-language-code')) `
-    'The titlebar language control must be a clickable globe with English as its only current option.'
-Assert-True (-not $indexText.Contains('data-window-action="minimize"') -and `
-            -not $indexText.Contains('data-window-action="maximize"') -and `
-            -not $appJsText.Contains("post('windowMinimize')") -and `
-            -not $mainFormText.Contains('case "windowMinimize":') -and `
-            $mainFormText.Contains('MinimizeBox = false;')) `
-    'The titlebar must expose only the close action; maximize remains gesture-only.'
+    'The titlebar language control must be a clickable globe offering Default, English and Japanese.'
+Assert-True ($indexText.Contains('data-window-action="minimize"') -and `
+            $indexText.Contains('data-window-action="maximize"') -and `
+            $appJsText.Contains("post('windowMinimize')") -and `
+            $mainFormText.Contains('case "windowMinimize":') -and `
+            $mainFormText.Contains('MinimizeBox = true;')) `
+    'Window controls must expose minimize and maximize/restore through the native bridge.'
 Assert-True (-not $indexText.Contains('class="surface-card sound-card"') -and `
             -not $indexText.Contains('class="surface-card mode-card"')) `
     'Sound feedback and Application Mode must not return as standalone Dashboard cards.'
-Assert-True ([regex]::IsMatch($indexText, 'class="[^"]*\bhero-mode-setting\b[^"]*"')) `
-    'Application Mode must remain inside the selected Character Combos card.'
-Assert-True ($indexText.Contains('class="hero-dashboard-content"') -and `
-            $indexText.Contains('class="hero-dashboard-top"') -and `
-            $indexText.Contains('class="quick-card"') -and `
-            $indexText.Contains('class="hero-setting-card skip-card"')) `
-    'Quick Controls and Skip Dialog Behavior must remain embedded in the Character Combos card.'
+Assert-True (-not $indexText.Contains('data-mode=') -and -not $indexText.Contains('data-skip-mode=') -and
+            $indexText.Contains('class="quick-card"') -and $indexText.Contains('autoDialogueToggle')) `
+    'Dashboard must use character combos only and expose Auto Dialogue independently.'
 Assert-True (-not $indexText.Contains('macroStateButton') -and `
             -not $appJsText.Contains('setMacroEnabled') -and `
             -not $engineText.Contains('MacroEnabled') -and `
@@ -546,10 +584,10 @@ Assert-True ($indexText.Contains('data-hotkey-scope="Everywhere"') -and `
     'Hotkeys must provide persisted Everywhere and Game only activation scopes.'
 Assert-True ($appJsText.IndexOf('target: "Recorder"', [StringComparison]::Ordinal) -gt `
             $appJsText.IndexOf('target: "Trigger"', [StringComparison]::Ordinal) -and `
-            $appJsText.IndexOf('target: "ModeToggle"', [StringComparison]::Ordinal) -gt `
+            $appJsText.IndexOf('target: "AutoDialogue"', [StringComparison]::Ordinal) -gt `
             $appJsText.IndexOf('target: "Recorder"', [StringComparison]::Ordinal) -and `
             $appJsText.IndexOf('target: "CharacterToggle"', [StringComparison]::Ordinal) -gt `
-            $appJsText.IndexOf('target: "ModeToggle"', [StringComparison]::Ordinal) -and `
+            $appJsText.IndexOf('target: "AutoDialogue"', [StringComparison]::Ordinal) -and `
             $appJsText.IndexOf('target: "ComboToggle"', [StringComparison]::Ordinal) -gt `
             $appJsText.IndexOf('target: "CharacterToggle"', [StringComparison]::Ordinal) -and `
             $appJsText.IndexOf('target: "Interface"', [StringComparison]::Ordinal) -gt `
@@ -573,8 +611,9 @@ Assert-True ($indexText.Contains('data-page-panel="fps"') -and `
 $mainFormText = [System.IO.File]::ReadAllText($mainFormPath)
 Assert-True ($mainFormText.Contains('index.html?launch={uiLaunchToken}')) `
     'WebView2 navigation must use a per-launch cache-busting URL.'
-Assert-True ($indexText.Contains('styles.css?v=1.7.7-ui-refresh-12') -and `
-            $indexText.Contains('app.js?v=1.7.7-ui-refresh-12')) `
+Assert-True ($indexText.Contains('styles.css?v=1.7.8-i18n-3') -and `
+            $indexText.Contains('overrides.css?v=1.7.8-i18n-3') -and `
+            $indexText.Contains('app.js?v=1.7.8-i18n-3')) `
     'The UI stylesheet and script must use the current cache-busting token.'
 Assert-True ($appJsText.Contains('https://discord.gg/cm3jkdkWAp') -and `
             -not $appJsText.Contains('https://discord.gg/H8HNhvqqm')) `
@@ -599,7 +638,7 @@ Assert-True ($appJsText.Contains('post("setMacroRecordingTheme", { theme: select
             $appJsText.Contains('transition.ready.then(() => {') -and `
             $appJsText.Contains('pseudoElement: "::view-transition-new(root)"') -and `
             $appJsText.Contains('easing: "linear"') -and `
-            $appJsText.Contains('fill: "both"') -and `
+            $appJsText.Contains('fill: "none"') -and `
             $stylesText.Contains('animation: theme-ripple-expand 460ms linear forwards;') -and `
             $keyboardRecordingServiceText.Contains('public void SetTheme(string theme)') -and `
             $keyboardRecordingServiceText.Contains('DrawRecorderGlyph') -and `
@@ -611,11 +650,11 @@ Assert-True ($stylesText.Contains('.fps-limiter-card { width: 100%; max-width: n
     'The FPS panel must scale across the available maximized window width.'
 Assert-True ($mainFormText.Contains('MaximizeBox = true;') -and `
             $mainFormText.Contains('case "windowToggleMaximize":') -and `
-            -not $indexText.Contains('data-window-action="maximize"') -and `
+            $indexText.Contains('data-window-action="maximize"') -and `
             $appJsText.Contains("post(event.detail >= 2 ? 'windowToggleMaximize' : 'windowDrag');") -and `
             $mainFormText.Contains('var reachedTopEdge = dragEnd.Y <= targetScreen.Bounds.Top + 8;') -and `
             $mainFormText.Contains('WindowState = FormWindowState.Maximized;')) `
-    'The native application window must hide the maximize button while retaining title-bar double-click and drag-to-top maximize gestures.'
+    'The native application window must expose maximize/restore and retain title-bar double-click and drag-to-top maximize gestures.'
 Assert-True ($mainFormText.Contains('case "windowClose":') -and `
             $mainFormText.Contains('HideInterfaceWindow();') -and `
             $mainFormText.Contains('eventArgs.CloseReason == CloseReason.UserClosing') -and `
@@ -670,11 +709,10 @@ Assert-True ($appJsText.Contains('startGameButton.classList.toggle("hidden", !ha
             $appJsText.Contains('startGameButton.disabled = !hasExecutable;') -and `
             $indexText.Contains('id="startGameButton" class="secondary-button dashboard-start-button hidden"')) `
     'Dashboard Start game must remain hidden until a startup executable path is configured.'
-Assert-True ($stylesText.Contains('.macro-editor-fps-field::after {') -and `
-            $stylesText.Contains('right: 20px;') -and `
-            $stylesText.Contains('border-right: 2px solid var(--muted);') -and `
-            $stylesText.Contains('transform: rotate(45deg);')) `
-    'The macro editor FPS tag must use an inset, consistently aligned chevron.'
+Assert-True ($indexText.Contains('id="macroEditorFpsTag" type="text"') -and `
+            $indexText.Contains('list="macroTagSuggestions"') -and `
+            $macroEditorServiceText.Contains('MacroTags.Normalize(request.FpsTag)')) `
+    'The macro editor must accept custom tags and retain optional suggestions.'
 Assert-True ($mainFormText.Contains('applicationDirectory.Equals(rootDirectory') -and `
             $mainFormText.Contains('Updating that mixed layout as if it were a runtime package')) `
     'Self-update installation must be limited to a complete packaged runtime root.'
@@ -693,9 +731,16 @@ Assert-True ($updateServiceText.Contains('Native", "UnlockerStub.dll') -and `
             $updateServiceText.Contains('function Test-CurrentRuntimeRoot') -and `
             $updateServiceText.Contains('Test-CurrentRuntimeRoot -Root $installRootFull')) `
     'Automatic updates must allow migration from older runtimes while rejecting missing or empty native components in the new payload.'
-Assert-True ($mainFormText.Contains('MinimumSize = new Size(920, 600);') -and `
+Assert-True ($mainFormText.Contains('MinimumSize = new Size(WindowPlacementPolicy.MinimumWidth, WindowPlacementPolicy.MinimumHeight);') -and `
             -not $mainFormText.Contains('MaximumSize = new Size(DefaultClientWidth, DefaultClientHeight);')) `
     'The native application window must remain usable at its minimum size and allow maximization.'
+Assert-True ($mainFormText.Contains('WindowPlacementPolicy.Resolve(saved, DeviceDpi, target.WorkingArea, migratePreviousDefault)') -and `
+            $mainFormText.Contains('Dpi = _macroEditorWindowPlacement?.Dpi ?? DeviceDpi') -and `
+            $mainFormText.Contains('DpiChanged += (_, _) => QueueWindowFit()') -and `
+            $mainFormText.Contains('core.Settings.IsPinchZoomEnabled = false') -and `
+            $mainFormText.Contains('_webView.ZoomFactor = 1.0') -and `
+            $mainFormText.Contains('_webView.ZoomFactorChanged += (_, _) => ResetWebZoom()')) `
+    'Window restoration must preserve DPI-aware sizes and prevent unintended browser/pinch zoom.'
 Assert-True ($engineText.Contains('WebUI_IsSafeProtocolValue(value, maximumLength)')) `
     'The AHK bridge must validate protocol values without the legacy control-character regex.'
 Assert-True (-not $engineText.Contains('InStr(payload, Chr(0))')) `
@@ -730,9 +775,9 @@ Assert-True ($stylesText.Contains('aspect-ratio: 1 / 1')) `
 Assert-True ($indexText.Contains('id="characterCarouselViewport"') -and `
             $indexText.Contains('id="previousCharactersButton"') -and `
             $indexText.Contains('id="nextCharactersButton"') -and `
-            $stylesText.Contains('grid-auto-columns: min(256px, calc((100% - 44px) / 4));') -and `
-            $stylesText.Contains('grid-auto-columns: calc((100% - 20px) / 2);') -and `
-            $stylesText.Contains('grid-auto-columns: calc(100% - 8px);') -and `
+            $stylesText.Contains('grid-auto-columns: min(228px, calc((100% - 44px) / 4.5));') -and `
+            $stylesText.Contains('grid-auto-columns: min(208px, calc((100% - 20px) / 2));') -and `
+            $stylesText.Contains('grid-auto-columns: min(168px, calc(100% - 8px));') -and `
             $appJsText.Contains('function updateCharacterCarousel()') -and `
             $appJsText.Contains('scrollCharacterCarousel(-1)') -and `
             $appJsText.Contains('scrollCharacterCarousel(1)') -and `
@@ -747,7 +792,7 @@ Assert-True ($indexText.Contains('id="characterCarouselViewport"') -and `
             $stylesText.Contains('.character-carousel-button:disabled { opacity: 0 !important;') -and `
             $stylesText.Contains('.character-carousel-button.previous { left: 12px; }') -and `
             $stylesText.Contains('.character-carousel-button.next { right: 12px; }')) `
-    'Character cards must show four at desktop width and expose only the circular edge control that has hidden cards in its direction.'
+    'Character cards must use compact widths and expose only the circular edge control that has hidden cards in its direction.'
 Assert-True (-not $indexText.Contains('id="addCharacterButton"') -and `
             -not $indexText.Contains('id="removeCharacterButton"') -and `
             -not $indexText.Contains('id="characterAddModal"') -and `
@@ -768,15 +813,17 @@ Assert-True (-not $indexText.Contains('id="addCharacterButton"') -and `
 Assert-True ($engineText.Contains('if (currentComboLabel != "")') -and `
             $engineText.Contains('Menu, ModeMenu, Check, %currentComboLabel%')) `
     'A developer-configured character without macros must not check a blank tray-menu item.'
-Assert-True ($stylesText.Contains('padding-block: 8px 14px;') -and `
+Assert-True ($stylesText.Contains('padding-block: 6px;') -and `
             $stylesText.Contains('scroll-padding-inline: 4px;') -and `
             $stylesText.Contains('scroll-snap-type: x proximity;') -and `
             [regex]::IsMatch($stylesText, '(?s)\.character-grid\s*\{[^}]*padding:\s*4px;') -and `
             $stylesText.Contains('.character-card:last-child { scroll-snap-align: end; }') -and `
             -not $stylesText.Contains('.character-card.active::after {') -and `
-            [regex]::IsMatch($stylesText, '(?s)\.character-card:focus-visible\s*\{[^}]*outline:\s*none;[^}]*border-color:\s*var\(--primary\);[^}]*box-shadow:\s*var\(--card-shadow\);') -and `
-            [regex]::IsMatch($stylesText, '(?s)\.character-card\.active\s*\{[^}]*border-color:\s*var\(--primary\);[^}]*box-shadow:\s*0\s+10px\s+28px') -and `
+            [regex]::IsMatch($stylesText, '(?s)\.character-card:focus-visible\s*\{[^}]*outline:\s*2px solid var\(--primary\);[^}]*outline-offset:\s*2px;[^}]*border-color:\s*var\(--primary\);') -and `
+            [regex]::IsMatch($stylesText, '(?s)\.character-card\.active\s*\{[^}]*border-color:\s*var\(--primary\);') -and `
             -not [regex]::IsMatch($stylesText, '(?s)\.character-card(?::focus-visible|\.active)\s*\{[^}]*box-shadow:\s*inset') -and `
+            $appJsText.Contains('class="character-check"') -and `
+            $stylesText.Contains('.character-card.active .character-check { display: block; }') -and `
             $appJsText.Contains('function ensureSelectedCharacterVisible()') -and `
             $appJsText.Contains('const endClearance = 4;') -and `
             $appJsText.Contains('cardRect.right > viewportRect.right - endClearance') -and `
@@ -788,19 +835,26 @@ Assert-True ($stylesText.Contains('padding-block: 8px 14px;') -and `
     'Character hover lift, nested event colors, and the loop fold control must remain visually correct.'
 Assert-True ([regex]::IsMatch($stylesText, '(?s)\.dashboard-layout\s*\{[^}]*grid-template-columns:\s*repeat\(12,\s*minmax\(0,\s*1fr\)\)')) `
     'The desktop dashboard must use the balanced twelve-column card layout.'
-Assert-True ([regex]::IsMatch($stylesText, '(?s)\.hero-dashboard-top\s*\{[^}]*grid-template-columns:\s*minmax\(128px,\s*150px\)\s+minmax\(0,\s*1fr\)\s+minmax\(250px,\s*286px\)')) `
+Assert-True ([regex]::IsMatch($stylesText, '(?s)\.hero-dashboard-top\s*\{[^}]*grid-template-columns:\s*minmax\(112px,\s*140px\)\s+minmax\(0,\s*1fr\)\s+minmax\(300px,\s*384px\)')) `
     'Quick Controls must remain in the upper-right area of the Character Combos card.'
+Assert-True ([regex]::Matches($indexText, 'class="nav-icon"').Count -eq 6 -and `
+            [regex]::Matches($indexText, '<kbd id="quick\w+"').Count -eq 6 -and `
+            $indexText.Contains('<kbd id="triggerChip"') -and `
+            [regex]::Matches($indexText, 'class="automation-state"').Count -eq 2 -and `
+            $stylesText.Contains('.automation-footer .is-ready svg { display: block; }') -and `
+            -not $indexText.Contains('GAME AUTOMATION')) `
+    'The dashboard must use consistent navigation icons, shortcut keys and independent readiness indicators.'
 Assert-True ($indexText.Contains('id="quickRecorder"') -and `
             $indexText.Contains('id="quickInterface"') -and `
-            $indexText.IndexOf('id="quickRecorder"', [StringComparison]::Ordinal) -gt $indexText.IndexOf('id="quickTrigger"', [StringComparison]::Ordinal) -and `
-            $indexText.IndexOf('id="quickMode"', [StringComparison]::Ordinal) -gt $indexText.IndexOf('id="quickRecorder"', [StringComparison]::Ordinal) -and `
+            -not $indexText.Contains('id="quickTrigger"') -and `
+            $indexText.Contains('id="quickAutoLoot"') -and $indexText.Contains('id="quickAutoDialogue"') -and `
             $indexText.IndexOf('id="quickInterface"', [StringComparison]::Ordinal) -gt $indexText.IndexOf('id="quickCombo"', [StringComparison]::Ordinal) -and `
             $appJsText.Contains('$("#quickRecorder").textContent = state.recorderHotkey;') -and `
             $appJsText.Contains('$("#quickInterface").textContent = state.interfaceKey;') -and `
             [regex]::IsMatch($stylesText, '(?s)\.quick-hotkeys\s*\{[^}]*grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\)')) `
-    'Quick Controls must fit all six shortcuts in a three-by-two layout.'
-Assert-True ([regex]::IsMatch($stylesText, '(?s)\.hero-settings-grid\s*\{[^}]*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)')) `
-    'Application Mode and Skip Dialog Behavior must remain equal-sized controls in the bottom row.'
+    'Quick Controls must retain character-combo shortcuts in the compact grid.'
+Assert-True (-not $indexText.Contains('id="quickMode"') -and -not $engineText.Contains('ToggleAppMode:')) `
+    'The removed application-mode switch must not return to Quick Controls or the engine.'
 Assert-True ([regex]::IsMatch($stylesText, '(?s)\.dashboard-layout\s*\{[^}]*align-items:\s*start;')) `
     'Dashboard cards must size to their content instead of stretching to the tallest card in the row.'
 $hotkeyHoverRule = [regex]::Match($stylesText, '(?s)\.hotkey-card:hover::before\s*\{([^}]*)\}')
@@ -927,3 +981,14 @@ else {
 Write-Host "Source validation passed." -ForegroundColor Green
 Write-Host "Version: $projectVersion"
 Write-Host "Registry scripts: $($scriptMatches.Count)"
+
+# The FPS display is a native C# window, not an additional browser surface.
+$nativeFpsText = [System.IO.File]::ReadAllText($fpsOverlayPath)
+$nativeMonitorText = [System.IO.File]::ReadAllText($fpsMonitorServicePath)
+Assert-True ($nativeFpsText.Contains('class FpsOverlayForm : Form') -and `
+            $nativeFpsText.Contains('Opacity = 0.72;') -and `
+            $nativeFpsText.Contains('TextRenderer.DrawText(') -and `
+            $nativeFpsText.Contains('ShowWithoutActivation => true') -and `
+            $nativeMonitorText.Contains('new FpsOverlayForm()') -and `
+            -not [regex]::IsMatch(($nativeFpsText + $nativeMonitorText), 'WebView2|Chromium|CoreWebView2')) `
+    'FPS Counter must remain a native transparent C# overlay without a browser dependency.'

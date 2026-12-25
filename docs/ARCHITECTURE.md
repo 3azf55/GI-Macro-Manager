@@ -2,7 +2,7 @@
 
 ## Components
 
-### `UMM.Engine.ahk`
+### `GI Macro Manager.ahk`
 
 The AutoHotkey v1 engine owns:
 
@@ -56,7 +56,7 @@ Web UI
   ↓ command
 UIHost / File Bridge
   ↓
-UMM.Engine.ahk
+GI Macro Manager.ahk
   ↓ launch
 Macro child process
 ```
@@ -70,7 +70,7 @@ and runs input cleanup.
 
 1. builds the native x64 FPS component;
 2. restores and publishes `UIHost`, including the pinned PresentMon binary and its notices;
-3. copies `UMM.Engine.ahk`;
+3. copies `GI Macro Manager.ahk`;
 4. copies UI files, assets, and macros;
 5. creates `bridge/commands`;
 6. validates essential files, including `Native/UnlockerStub.dll` and `Native/PresentMon/PresentMon-2.5.1-x64.exe`;
@@ -90,7 +90,7 @@ and runs input cleanup.
 7. Build and validate a complete sibling installation directory.
 8. Activate it through a same-volume directory rename; if Windows holds the root directory open, use a validated in-place content replacement backed by a complete rollback copy.
 9. Restore the previous installation if either activation path fails.
-10. Restart `UMM.Engine.ahk`; its guarded startup policy keeps the engine and UI at Administrator integrity.
+10. Restart `GI Macro Manager.ahk`; its guarded startup policy keeps the engine and UI at Administrator integrity.
 
 The WebView2 About page communicates directly with the C# host for update actions; update commands are not forwarded to the AutoHotkey engine.
 

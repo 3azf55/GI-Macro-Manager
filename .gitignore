@@ -33,6 +33,7 @@ Desktop.ini
 .vscode/
 .idea/
 # Native FPS Unlocker build outputs
+/scripts/msvc-root.local.txt
 FpsUnlocker/Native/UnlockerStub.dll
 FpsUnlocker/Native/UnlockerStub/*.dll
 FpsUnlocker/Native/UnlockerStub/*.obj

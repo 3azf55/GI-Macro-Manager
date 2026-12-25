@@ -134,7 +134,6 @@ internal sealed class GitHubUpdateService : IDisposable
 
             var payloadRoot = FindPayloadRoot(extractRoot);
             ValidatePayload(payloadRoot);
-            MergeInstalledRegistry(installRoot, payloadRoot);
 
             var scriptPath = WriteUpdaterScript();
             return new PreparedUpdate(
@@ -440,7 +439,7 @@ internal sealed class GitHubUpdateService : IDisposable
     private static string FindPayloadRoot(string extractRoot)
     {
         var candidates = Directory
-            .EnumerateFiles(extractRoot, "UMM.Engine.ahk", SearchOption.AllDirectories)
+            .EnumerateFiles(extractRoot, "GI Macro Manager.ahk", SearchOption.AllDirectories)
             .Select(Path.GetDirectoryName)
             .Where(directory => !string.IsNullOrWhiteSpace(directory))
             .Cast<string>()
@@ -468,11 +467,12 @@ internal sealed class GitHubUpdateService : IDisposable
     {
         var requiredFiles = new[]
         {
-            Path.Combine(payloadRoot, "UMM.Engine.ahk"),
+            Path.Combine(payloadRoot, "GI Macro Manager.ahk"),
             Path.Combine(payloadRoot, "UMM.UI.exe"),
             Path.Combine(payloadRoot, "ui", "index.html"),
             Path.Combine(payloadRoot, "ui", "app.js"),
             Path.Combine(payloadRoot, "Macros", "registry.ini"),
+            Path.Combine(payloadRoot, "update-user-data.ps1"),
             Path.Combine(payloadRoot, "Assets", "characters.txt"),
             Path.Combine(payloadRoot, "Native", "UnlockerStub.dll"),
             Path.Combine(payloadRoot, "Native", "PresentMon", "PresentMon-2.5.1-x64.exe"),
@@ -488,38 +488,6 @@ internal sealed class GitHubUpdateService : IDisposable
             throw new InvalidDataException(
                 $"The release package is missing '{Path.GetFileName(missing)}'.");
         }
-    }
-
-    private static void MergeInstalledRegistry(string installRoot, string payloadRoot)
-    {
-        var installedPath = Path.Combine(installRoot, "Macros", "registry.ini");
-        var updatePath = Path.Combine(payloadRoot, "Macros", "registry.ini");
-
-        if (!File.Exists(installedPath) || !File.Exists(updatePath))
-        {
-            return;
-        }
-
-        var installed = IniDocument.Load(installedPath);
-        var update = IniDocument.Load(updatePath);
-
-        foreach (var installedSection in installed.Sections)
-        {
-            var updateSection = update.FindSection(installedSection.Name);
-            if (updateSection is null)
-            {
-                update.Sections.Add(installedSection.Clone());
-                continue;
-            }
-
-            if (installedSection.Name.StartsWith("Combo.", StringComparison.OrdinalIgnoreCase) &&
-                installedSection.Values.TryGetValue("Order", out var installedOrder))
-            {
-                updateSection.Values["Order"] = installedOrder;
-            }
-        }
-
-        update.Save(updatePath);
     }
 
     private static string WriteUpdaterScript()
@@ -651,7 +619,9 @@ function Test-CurrentRuntimeRoot {
     # The installed version may predate components introduced by this update.
     # Require only the baseline runtime needed to perform a safe migration.
     return (
-        (Test-RequiredFile -Root $Root -RelativePath "UMM.Engine.ahk") -and
+        ((Test-RequiredFile -Root $Root -RelativePath "GI Macro Manager.ahk") -or
+         (Test-RequiredFile -Root $Root -RelativePath "UMM.Engine.ahk") -or
+         (Test-RequiredFile -Root $Root -RelativePath "Engine.ahk")) -and
         (Test-RequiredFile -Root $Root -RelativePath "UMM.UI.exe") -and
         (Test-RequiredFile -Root $Root -RelativePath "ui\index.html") -and
         (Test-RequiredFile -Root $Root -RelativePath "Macros\registry.ini")
@@ -662,11 +632,12 @@ function Test-RuntimeRoot {
     param([string]$Root)
 
     return (
-        (Test-RequiredFile -Root $Root -RelativePath "UMM.Engine.ahk") -and
+        (Test-RequiredFile -Root $Root -RelativePath "GI Macro Manager.ahk") -and
         (Test-RequiredFile -Root $Root -RelativePath "UMM.UI.exe") -and
         (Test-RequiredFile -Root $Root -RelativePath "ui\index.html") -and
         (Test-RequiredFile -Root $Root -RelativePath "Macros\registry.ini") -and
         (Test-RequiredFile -Root $Root -RelativePath "Assets\characters.txt") -and
+        (Test-RequiredFile -Root $Root -RelativePath "update-user-data.ps1") -and
         (Test-RequiredFile -Root $Root -RelativePath "Native\UnlockerStub.dll") -and
         (Test-RequiredFile -Root $Root -RelativePath "Native\PresentMon\PresentMon-2.5.1-x64.exe") -and
         (Test-RequiredFile -Root $Root -RelativePath "Native\PresentMon\LICENSE.txt") -and
@@ -755,17 +726,6 @@ try {
 		}
 	}
 
-    $installedUserMacros = Join-Path $installRootFull "Macros\User"
-    if (Test-Path -LiteralPath $installedUserMacros -PathType Container) {
-        $stageUserMacros = Join-Path $stageRoot "Macros\User"
-        New-Item -Path $stageUserMacros -ItemType Directory -Force | Out-Null
-		Get-ChildItem -LiteralPath $installedUserMacros -Force |
-			Where-Object { $_.Name -ne ".trash" } |
-			ForEach-Object {
-				Copy-WithRetry -Source $_.FullName -Destination (Join-Path $stageUserMacros $_.Name)
-			}
-    }
-
     Get-ChildItem -LiteralPath $payloadRootFull -Force | ForEach-Object {
         if ($preservedNames -contains $_.Name) {
             return
@@ -773,6 +733,10 @@ try {
 
 		Copy-WithRetry -Source $_.FullName -Destination (Join-Path $stageRoot $_.Name)
 	}
+
+    . (Join-Path $payloadRootFull "update-user-data.ps1")
+    Protect-UserMacroData -InstalledRoot $installRootFull -CandidateRoot $stageRoot
+    Remove-LegacyEngineScripts -Root $stageRoot
 
     if (-not (Test-RuntimeRoot -Root $stageRoot)) {
         throw "The staged installation failed runtime validation."
@@ -791,6 +755,11 @@ try {
     if (Test-Path $registryPath) {
         $registryBackup = Join-Path $backupRoot "registry.ini"
         Copy-Item $registryPath $registryBackup -Force
+    }
+
+    $userMacroPath = Join-Path $installRootFull "Macros\User"
+    if (Test-Path -LiteralPath $userMacroPath -PathType Container) {
+        Copy-PreservedItem -Source $userMacroPath -Destination (Join-Path $backupRoot "User")
     }
 
     # Prefer a same-volume directory swap because it is atomic. Windows can
@@ -856,7 +825,7 @@ catch {
 }
 finally {
     if (-not [string]::IsNullOrWhiteSpace($installRootFull)) {
-        $enginePathAfterUpdate = Join-Path $installRootFull "UMM.Engine.ahk"
+        $enginePathAfterUpdate = Join-Path $installRootFull "GI Macro Manager.ahk"
         if (Test-Path -LiteralPath $enginePathAfterUpdate -PathType Leaf) {
             try {
                 Start-Process -FilePath $enginePathAfterUpdate -WorkingDirectory $installRootFull
@@ -961,112 +930,7 @@ finally {
         public string State { get; init; } = string.Empty;
     }
 
-    private sealed class IniDocument
-    {
-        public List<string> Preamble { get; } = [];
-        public List<IniSection> Sections { get; } = [];
 
-        public static IniDocument Load(string path)
-        {
-            var document = new IniDocument();
-            IniSection? currentSection = null;
-
-            foreach (var rawLine in File.ReadAllLines(path, Encoding.UTF8))
-            {
-                var line = rawLine.Trim();
-                if (line.StartsWith('[') && line.EndsWith(']') && line.Length > 2)
-                {
-                    currentSection = new IniSection(line[1..^1].Trim());
-                    document.Sections.Add(currentSection);
-                    continue;
-                }
-
-                if (currentSection is null)
-                {
-                    document.Preamble.Add(rawLine);
-                    continue;
-                }
-
-                if (line.Length == 0 || line.StartsWith(';') || line.StartsWith('#'))
-                {
-                    currentSection.ExtraLines.Add(rawLine);
-                    continue;
-                }
-
-                var separator = rawLine.IndexOf('=');
-                if (separator <= 0)
-                {
-                    currentSection.ExtraLines.Add(rawLine);
-                    continue;
-                }
-
-                var key = rawLine[..separator].Trim();
-                var value = rawLine[(separator + 1)..].Trim();
-                currentSection.Values[key] = value;
-            }
-
-            return document;
-        }
-
-        public IniSection? FindSection(string name) => Sections.FirstOrDefault(section =>
-            section.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
-
-        public void Save(string path)
-        {
-            var builder = new StringBuilder();
-            foreach (var line in Preamble)
-            {
-                builder.AppendLine(line);
-            }
-
-            if (Preamble.Count > 0 && Preamble[^1].Length > 0)
-            {
-                builder.AppendLine();
-            }
-
-            for (var index = 0; index < Sections.Count; index++)
-            {
-                var section = Sections[index];
-                builder.Append('[').Append(section.Name).AppendLine("]");
-                foreach (var pair in section.Values)
-                {
-                    builder.Append(pair.Key).Append('=').AppendLine(pair.Value);
-                }
-
-                foreach (var line in section.ExtraLines)
-                {
-                    builder.AppendLine(line);
-                }
-
-                if (index < Sections.Count - 1)
-                {
-                    builder.AppendLine();
-                }
-            }
-
-            File.WriteAllText(path, builder.ToString(), new UTF8Encoding(false));
-        }
-    }
-
-    private sealed class IniSection(string name)
-    {
-        public string Name { get; } = name;
-        public Dictionary<string, string> Values { get; } =
-            new(StringComparer.OrdinalIgnoreCase);
-        public List<string> ExtraLines { get; } = [];
-
-        public IniSection Clone()
-        {
-            var clone = new IniSection(Name);
-            foreach (var pair in Values)
-            {
-                clone.Values[pair.Key] = pair.Value;
-            }
-
-            clone.ExtraLines.AddRange(ExtraLines);
-            return clone;
-        }
-    }
 }
 
 internal enum UpdateAvailability

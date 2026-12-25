@@ -49,6 +49,19 @@ internal sealed class GameDllSettingsStore
         });
     }
 
+    public void Reorder(string[] paths)
+    {
+        Change(profile => {
+            var comparer = StringComparer.OrdinalIgnoreCase;
+            if (paths.Length != profile.Paths.Length || paths.Distinct(comparer).Count() != paths.Length ||
+                !new HashSet<string>(profile.Paths, comparer).SetEquals(paths))
+                throw new InvalidOperationException("The DLL list changed. Refresh it and try reordering again.");
+            // Only reorder existing entries; never add paths or change Enabled here.
+            var existing = profile.Paths.ToDictionary(path => path, comparer);
+            return profile with { Paths = paths.Select(path => existing[path]).ToArray() };
+        });
+    }
+
     public void SetEnabled(bool enabled)
     {
         Change(profile => {

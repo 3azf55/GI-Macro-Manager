@@ -9,6 +9,9 @@ $Dist = Join-Path $PackageRoot "dist"
 $PublishTemp = Join-Path $PackageRoot ".publish-temp"
 $Runtime = "win-x64"
 $FpsBuildScript = Join-Path $PSScriptRoot "build-fps-unlocker.ps1"
+. (Join-Path $PSScriptRoot "update-user-data.ps1")
+$BuildRollback = $null
+$BuildActivated = $false
 
 function Invoke-DotNet {
     param(
@@ -51,6 +54,20 @@ function Remove-DirectoryWithRetry {
     }
 }
 
+function Assert-UiHostNotRunningFromDist {
+    $distPrefix = [System.IO.Path]::GetFullPath($Dist).TrimEnd('\') + '\'
+    $runningUi = @(Get-CimInstance Win32_Process -Filter "Name = 'UMM.UI.exe'" -ErrorAction SilentlyContinue |
+        Where-Object {
+            $_.ExecutablePath -and $_.ExecutablePath.StartsWith(
+                $distPrefix, [System.StringComparison]::OrdinalIgnoreCase)
+        })
+
+    if ($runningUi.Count -gt 0) {
+        $processIds = ($runningUi | ForEach-Object { $_.ProcessId }) -join ', '
+        throw "The UI host is still running from dist (PID: $processIds). Exit Macro Manager completely, then stop only that UMM.UI.exe process before rebuilding."
+    }
+}
+
 if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) {
     throw ".NET SDK was not found. Install the .NET 8 SDK, then reopen the terminal."
 }
@@ -62,6 +79,8 @@ if (-not (Test-Path $Project)) {
 if (-not (Test-Path $NuGetConfig)) {
     throw "NuGet.Config was not found: $NuGetConfig"
 }
+
+Assert-UiHostNotRunningFromDist
 # Always rebuild the native FPS component before staging the package.
 $NativeBuildScript = Join-Path $PSScriptRoot "build-fps-unlocker.ps1"
 
@@ -149,7 +168,7 @@ try {
 
     Write-Host "Verified published UI matches UIHost\ui." -ForegroundColor Green
 
-    Copy-Item (Join-Path $PackageRoot "UMM.Engine.ahk") $PublishTemp -Force
+    Copy-Item (Join-Path $PackageRoot "GI Macro Manager.ahk") $PublishTemp -Force
     Copy-Item (Join-Path $PackageRoot "README.md") $PublishTemp -Force
     Copy-Item (Join-Path $PackageRoot "CHANGELOG.md") $PublishTemp -Force
     Copy-Item (Join-Path $PackageRoot "SECURITY.md") $PublishTemp -Force
@@ -168,7 +187,7 @@ try {
     New-Item $DocsOutput -ItemType Directory -Force | Out-Null
     Copy-Item (Join-Path $PackageRoot "docs\MACRO_CREDITS.md") $DocsOutput -Force
 
-    $EngineFile = Join-Path $PackageRoot "UMM.Engine.ahk"
+    $EngineFile = Join-Path $PackageRoot "GI Macro Manager.ahk"
     $EngineText = Get-Content $EngineFile -Raw
     $VersionMatch = [regex]::Match($EngineText, 'global AppVersion := "([^"]+)"')
     $BuildVersion = if ($VersionMatch.Success) { $VersionMatch.Groups[1].Value } else { "unknown" }
@@ -214,13 +233,50 @@ try {
         $Utf8NoBom)
 
     if (Test-Path $Dist) {
-        Remove-DirectoryWithRetry -Path $Dist
+        # Rebuilding an existing installation is also an update: preserve
+        # runtime user packages, registry entries and preferences first.
+        Protect-UserMacroData -InstalledRoot $Dist -CandidateRoot $PublishTemp
+        # Keep the original bytes when merging only changed the blank lines between records.
+        $InstalledRegistry = Join-Path $Dist 'Macros\registry.ini'
+        if (Test-Path -LiteralPath $InstalledRegistry -PathType Leaf) {
+            $installedLines = [IO.File]::ReadAllLines($InstalledRegistry) -ne ''
+            $stagedLines = [IO.File]::ReadAllLines($StagedRegistry) -ne ''
+            if ([string]::Equals(($installedLines -join "`n"), ($stagedLines -join "`n"), [StringComparison]::Ordinal)) {
+                Copy-Item -LiteralPath $InstalledRegistry -Destination $StagedRegistry -Force
+            }
+        }
+        foreach ($name in @('settings.ini', 'bridge', 'UMM.UI.connection.log')) {
+            $existing = Join-Path $Dist $name
+            if (Test-Path -LiteralPath $existing) {
+                Copy-PreservedItem -Source $existing -Destination (Join-Path $PublishTemp $name)
+            }
+        }
+    }
+    Remove-LegacyEngineScripts -Root $PublishTemp
+
+    if (Test-Path $Dist) {
+        $BuildRollback = Join-Path $PackageRoot ('.dist.rollback.' + [Guid]::NewGuid().ToString('N'))
+        # Never delete the live runtime before the new one is activated.
+        Move-Item -LiteralPath $Dist -Destination $BuildRollback -ErrorAction Stop
     }
 
-    Move-Item $PublishTemp $Dist
+    try {
+        Move-Item -LiteralPath $PublishTemp -Destination $Dist -ErrorAction Stop
+        $BuildActivated = $true
+    }
+    catch {
+        if ($null -ne $BuildRollback -and (Test-Path -LiteralPath $BuildRollback)) {
+            Move-Item -LiteralPath $BuildRollback -Destination $Dist -ErrorAction Stop
+            $BuildRollback = $null
+        }
+        throw
+    }
 
     $FinalExe = Join-Path $Dist "UMM.UI.exe"
-    $FinalEngine = Join-Path $Dist "UMM.Engine.ahk"
+    $FinalEngine = Join-Path $Dist "GI Macro Manager.ahk"
+    $FinalIcon = Join-Path $Dist "Assets\icons\GIMM.ico"
+    $FinalDarkBackground = Join-Path $Dist "ui\assets\background-dark.png"
+    $FinalLightBackground = Join-Path $Dist "ui\assets\background-light.jpg"
     $FinalRegistry = Join-Path $Dist "Macros\registry.ini"
     $FinalUi = Join-Path $Dist "ui\index.html"
     $FinalCharacterLibrary = Join-Path $Dist "Assets\characters.txt"
@@ -236,6 +292,9 @@ try {
     $RequiredOutputs = @(
         $FinalExe,
         $FinalEngine,
+        $FinalIcon,
+        $FinalDarkBackground,
+        $FinalLightBackground,
         $FinalRegistry,
         $FinalUi,
         $FinalCharacterLibrary,
@@ -256,6 +315,12 @@ try {
     }
 
     Write-Host ""
+    Remove-LegacyEngineScripts -Root $PackageRoot
+    if ($null -ne $BuildRollback -and (Test-Path -LiteralPath $BuildRollback)) {
+        try { Remove-DirectoryWithRetry -Path $BuildRollback }
+        catch { Write-Warning "Build succeeded; the previous runtime remains at $BuildRollback" }
+        $BuildRollback = $null
+    }
     Write-Host "Build completed successfully:" -ForegroundColor Green
     Write-Host $Dist
     Write-Host ""
@@ -265,15 +330,29 @@ try {
     Write-Host ("Version: {0} | Build date: {1}" -f $BuildVersion, $BuildInfo.buildDate)
     $LegacyUiExe = Join-Path $PackageRoot "UMM.UI.exe"
     if (Test-Path -LiteralPath $LegacyUiExe -PathType Leaf) {
-        Write-Warning "A legacy root UMM.UI.exe exists. The updated UMM.Engine.ahk now prefers dist\UMM.UI.exe."
+        Write-Warning "A legacy root UMM.UI.exe exists. The updated GI Macro Manager.ahk now prefers dist\UMM.UI.exe."
     }
 
-    Write-Host "Run UMM.Engine.ahk from the project root or dist\UMM.Engine.ahk to start the new build."
+    Write-Host "Run GI Macro Manager.ahk from the project root or dist\GI Macro Manager.ahk to start the new build."
 }
 catch {
+    $buildFailure = $_
+    if ($BuildActivated -and $null -ne $BuildRollback -and (Test-Path -LiteralPath $BuildRollback)) {
+        try {
+            if (Test-Path -LiteralPath $Dist) { Remove-DirectoryWithRetry -Path $Dist }
+            Move-Item -LiteralPath $BuildRollback -Destination $Dist -ErrorAction Stop
+            $BuildRollback = $null
+        }
+        catch {
+            throw "Build failed and restoration was blocked. The original runtime is safe at $BuildRollback. $($buildFailure.Exception.Message)"
+        }
+    }
+    if ($null -ne $BuildRollback -and (Test-Path -LiteralPath $BuildRollback)) {
+        throw "Build activation failed. The original runtime is safe at $BuildRollback. $($buildFailure.Exception.Message)"
+    }
     if (Test-Path $PublishTemp) {
         Remove-Item $PublishTemp -Recurse -Force
     }
 
-    throw
+    throw $buildFailure
 }

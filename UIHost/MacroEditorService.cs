@@ -1,4 +1,4 @@
-using System.Security.Cryptography;
+﻿using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -19,10 +19,6 @@ internal sealed class MacroEditorService
         "LButton", "RButton", "MButton", "WheelUp", "WheelDown",
         "Q", "E", "R", "F", "W", "A", "S", "D", "Shift", "Space",
         "1", "2", "3", "4", "5"
-    };
-    private static readonly HashSet<string> AllowedFpsTags = new(StringComparer.Ordinal)
-    {
-        string.Empty, "60 FPS", "120 FPS", "240 FPS"
     };
     private static readonly string[] PerformanceHeaderLines =
     [
@@ -100,7 +96,7 @@ internal sealed class MacroEditorService
                     Character = macro.Character,
                     Name = macro.Name,
                     Description = macro.Tooltip,
-                    FpsTag = ExtractFpsTag(macro.Tag),
+                    FpsTag = ExtractEditableTags(macro.Tag),
                     Testing = HasTestingTag(macro.Tag),
                     MacroTrigger = macro.MacroTrigger,
                     CanSave = true,
@@ -151,7 +147,7 @@ internal sealed class MacroEditorService
                 Character = macro.Character,
                 Name = macro.Name,
                 Description = macro.Tooltip,
-                FpsTag = ExtractFpsTag(macro.Tag),
+                FpsTag = ExtractEditableTags(macro.Tag),
                 Testing = HasTestingTag(macro.Tag),
                 MacroTrigger = macro.MacroTrigger,
                 CanSave = true,
@@ -174,23 +170,7 @@ internal sealed class MacroEditorService
                 Character = character,
                 CanSave = true,
                 CanEditEvents = true,
-                Events =
-                [
-                    new MacroEditorEvent
-                    {
-                        Id = NewEventId(),
-                        Type = "input",
-                        Key = "LButton",
-                        Action = "tap",
-                        DurationMs = 30
-                    },
-                    new MacroEditorEvent
-                    {
-                        Id = NewEventId(),
-                        Type = "delay",
-                        DurationMs = 100
-                    }
-                ]
+                Events = []
             };
         }
     }
@@ -575,16 +555,22 @@ internal sealed class MacroEditorService
     {
         var name = NormalizeRequiredField(request.Name, 60, "Macro name is required.");
         var description = NormalizeOptionalField(request.Description, 80, "Description is too long.");
-        if (!AllowedFpsTags.Contains(request.FpsTag ?? string.Empty))
+        string tags;
+        bool testing;
+        try
         {
-            throw new MacroEditorException("Select a supported FPS tag.");
+            tags = MacroTags.Normalize(request.FpsTag);
+            testing = request.Testing || MacroTags.HasTesting(tags);
+            tags = MacroTags.Editable(tags);
+            _ = MacroTags.Build(tags, testing);
         }
+        catch (ArgumentException exception) { throw new MacroEditorException(exception.Message); }
 
         return new MacroMetadata(
             name,
             description,
-            request.FpsTag ?? string.Empty,
-            request.Testing,
+            tags,
+            testing,
             NormalizeMacroTrigger(request.MacroTrigger));
     }
 
@@ -631,9 +617,10 @@ internal sealed class MacroEditorService
             ["TriggerKey"] = "XButton2",
             ["ComboToggleKey"] = "F10",
             ["CharacterToggleKey"] = "F9",
-            ["ModeToggleKey"] = "F8",
+            ["AutoDialogueKey"] = "F8",
             ["InterfaceKey"] = "F11",
-            ["RecorderHotkey"] = "F7"
+            ["RecorderHotkey"] = "F7",
+            ["AutoLootKey"] = "F6"
         };
         if (File.Exists(_settingsPath))
         {
@@ -645,7 +632,7 @@ internal sealed class MacroEditorService
             {
                 foreach (Match match in Regex.Matches(
                              settingsMatch.Groups["body"].Value,
-                             @"(?m)^(?<key>TriggerKey|ComboToggleKey|CharacterToggleKey|ModeToggleKey|InterfaceKey|RecorderHotkey)=(?<value>.*)$",
+                             @"(?m)^(?<key>TriggerKey|ComboToggleKey|CharacterToggleKey|AutoDialogueKey|InterfaceKey|RecorderHotkey|AutoLootKey)=(?<value>.*)$",
                              RegexOptions.IgnoreCase))
                 {
                     configuredHotkeys[match.Groups["key"].Value] = match.Groups["value"].Value.Trim();
@@ -1239,9 +1226,7 @@ internal sealed class MacroEditorService
             if (!name.Equals(character, StringComparison.OrdinalIgnoreCase) ||
                 !IsSafeAssetFileName(image) ||
                 !File.Exists(Path.Combine(assetsDirectory, "portraits", image)) ||
-                (icon.Length > 0 &&
-                    (!IsSafeAssetFileName(icon) ||
-                     !File.Exists(Path.Combine(assetsDirectory, "icons", icon)))))
+                (icon.Length > 0 && !IsSafeAssetFileName(icon)))
             {
                 continue;
             }
@@ -1511,8 +1496,7 @@ internal sealed class MacroEditorService
         return key ?? throw new MacroEditorException("Select a supported keyboard or mouse input.");
     }
 
-    private static string BuildTag(string fpsTag, bool testing) =>
-        fpsTag + (testing ? (fpsTag.Length > 0 ? ", TESTING" : "TESTING") : string.Empty);
+    private static string BuildTag(string fpsTag, bool testing) => MacroTags.Build(fpsTag, testing);
 
     private static bool HasSameCatalogIdentity(
         RegistryMacro macro,
@@ -1521,17 +1505,15 @@ internal sealed class MacroEditorService
         string tag) =>
         macro.Name.Equals(name, StringComparison.OrdinalIgnoreCase) &&
         macro.Tooltip.Equals(description, StringComparison.OrdinalIgnoreCase) &&
-        BuildTag(ExtractFpsTag(macro.Tag), HasTestingTag(macro.Tag))
+        BuildTag(ExtractEditableTags(macro.Tag), HasTestingTag(macro.Tag))
             .Equals(tag, StringComparison.OrdinalIgnoreCase);
 
-    private static string ExtractFpsTag(string tag)
+    private static string ExtractEditableTags(string tag)
     {
-        var match = Regex.Match(tag ?? string.Empty, @"(?i)\b(60|120|240) FPS\b");
-        return match.Success ? match.Groups[1].Value + " FPS" : string.Empty;
+        return MacroTags.Editable(tag);
     }
 
-    private static bool HasTestingTag(string tag) =>
-        Regex.IsMatch(tag ?? string.Empty, @"(?i)(?:^|,\s*)TESTING(?:\s*,|$)");
+    private static bool HasTestingTag(string tag) => MacroTags.HasTesting(tag);
 
     private static string Slug(string value)
     {

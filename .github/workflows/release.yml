@@ -51,10 +51,10 @@ jobs:
             throw "Release tag must use vMAJOR.MINOR.PATCH format: $tag"
           }
 
-          $engineText = Get-Content .\UMM.Engine.ahk -Raw
+          $engineText = Get-Content '.\GI Macro Manager.ahk' -Raw
           $engineMatch = [regex]::Match($engineText, 'global AppVersion := "([^"]+)"')
           if (-not $engineMatch.Success) {
-            throw "Could not read AppVersion from UMM.Engine.ahk."
+            throw "Could not read AppVersion from GI Macro Manager.ahk."
           }
 
           $projectXml = [xml](Get-Content .\UIHost\UMM.UI.csproj -Raw)
@@ -75,6 +75,49 @@ jobs:
             throw "Source build-info.json must not contain a local build date."
           }
 
+      - name: Verify macro sequences and update preservation
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($test in @('macro-sequence', 'macro-drop', 'macro-copy', 'macro-shortcuts', 'macro-preview-stop')) {
+            node ".\tests\$test.test.cjs"
+            if ($LASTEXITCODE -ne 0) { throw "JavaScript regression failed: $test" }
+          }
+          .\tests\update-user-data.test.ps1
+          .\tests\update-installer.test.ps1
+          .\tests\update-package.test.ps1
+          .\tests\build-staging.test.ps1
+          dotnet run --project .\tests\CharacterCatalog.Tests\CharacterCatalog.Tests.csproj
+          if ($LASTEXITCODE -ne 0) { throw 'Optional character icon regression failed.' }
+          dotnet run --project .\tests\WindowMessagePolicy.Tests\WindowMessagePolicy.Tests.csproj
+          if ($LASTEXITCODE -ne 0) { throw 'Native window menu policy regression failed.' }
+          dotnet run --project .\tests\WindowPlacement.Tests\WindowPlacement.Tests.csproj
+          if ($LASTEXITCODE -ne 0) { throw 'DPI/window placement regression failed.' }
+          dotnet run --project .\tests\RecordingHotkey.Tests\RecordingHotkey.Tests.csproj
+          if ($LASTEXITCODE -ne 0) { throw 'Recording hotkey shortcut preservation regression failed.' }
+          dotnet run --project .\tests\FastLootPlayback.Tests\FastLootPlayback.Tests.csproj
+          if ($LASTEXITCODE -ne 0) { throw 'FASTLOOT playback/cancellation regression failed.' }
+
+      - name: Verify in-app macro editor and action summary
+        shell: pwsh
+        run: |
+          $domRoot = Join-Path $env:RUNNER_TEMP 'gimm-dom-tests'
+          npm install --prefix "$domRoot" --no-save --no-package-lock jsdom@26.1.0
+          if ($LASTEXITCODE -ne 0) { throw 'DOM test dependency installation failed.' }
+          $env:GIMM_JSDOM_PATH = Join-Path $domRoot 'node_modules/jsdom'
+          node .\tests\dashboard-dom.test.cjs
+          if ($LASTEXITCODE -ne 0) { throw 'Dashboard DOM regression failed.' }
+          node .\tests\macro-editor-window-dom.test.cjs
+          if ($LASTEXITCODE -ne 0) { throw 'In-app editor DOM regression failed.' }
+          node .\tests\macro-editor-transitions-dom.test.cjs
+          if ($LASTEXITCODE -ne 0) { throw 'Editor transition DOM regression failed.' }
+          node .\tests\macro-timeline-dom.test.cjs
+          if ($LASTEXITCODE -ne 0) { throw 'Compact timeline DOM regression failed.' }
+          node .\tests\macro-selection-controls-dom.test.cjs
+          if ($LASTEXITCODE -ne 0) { throw 'Selection, shortcut and window controls DOM regression failed.' }
+          node .\tests\macro-sequence-dom.test.cjs
+          if ($LASTEXITCODE -ne 0) { throw 'Action summary DOM regression failed.' }
+
       - name: Build runtime package
         shell: pwsh
         run: .\scripts\build-and-stage.ps1
@@ -83,12 +126,16 @@ jobs:
         shell: pwsh
         run: |
           $required = @(
-            '.\dist\UMM.Engine.ahk',
+            '.\dist\GI Macro Manager.ahk',
+            '.\dist\Assets\icons\GIMM.ico',
+            '.\dist\ui\assets\background-dark.png',
+            '.\dist\ui\assets\background-light.jpg',
             '.\dist\UMM.UI.exe',
             '.\dist\ui\index.html',
             '.\dist\ui\app.js',
             '.\dist\Macros\registry.ini',
             '.\dist\Assets\characters.txt',
+            '.\dist\update-user-data.ps1',
             '.\dist\Assets\fonts\OFL.txt',
             '.\dist\LICENSE',
             '.\dist\docs\MACRO_CREDITS.md',
@@ -109,14 +156,31 @@ jobs:
         shell: pwsh
         run: |
           $assetName = "GI-Macro-Manager-$env:RELEASE_TAG-win-x64.zip"
-          Compress-Archive -Path .\dist\* -DestinationPath $assetName -CompressionLevel Optimal
+          $freshName = "GI-Macro-Manager-$env:RELEASE_TAG-fresh-install-win-x64.zip"
+          Compress-Archive -Path .\dist\* -DestinationPath $freshName -CompressionLevel Optimal
+
+          # The canonical asset is selected by old and new auto-updaters.
+          # Ship user-package examples only in the fresh-install archive.
+          $updateRoot = Join-Path $env:RUNNER_TEMP ("gimm-update-" + [Guid]::NewGuid().ToString("N"))
+          try {
+            .\scripts\prepare-update-package.ps1 -RuntimeRoot .\dist -DestinationRoot $updateRoot
+            Compress-Archive -Path (Join-Path $updateRoot '*') -DestinationPath $assetName -CompressionLevel Optimal
+          }
+          finally {
+            if (Test-Path -LiteralPath $updateRoot) { Remove-Item -LiteralPath $updateRoot -Recurse -Force }
+          }
 
           $checksumName = "$assetName.sha256"
           $hash = (Get-FileHash -Algorithm SHA256 $assetName).Hash.ToLowerInvariant()
           Set-Content -Path $checksumName -Value "$hash  $assetName" -Encoding ascii -NoNewline
+          $freshChecksum = "$freshName.sha256"
+          $freshHash = (Get-FileHash -Algorithm SHA256 $freshName).Hash.ToLowerInvariant()
+          Set-Content -Path $freshChecksum -Value "$freshHash  $freshName" -Encoding ascii -NoNewline
 
           "RELEASE_ASSET=$assetName" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           "RELEASE_CHECKSUM=$checksumName" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "RELEASE_FRESH_ASSET=$freshName" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "RELEASE_FRESH_CHECKSUM=$freshChecksum" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
       - name: Publish GitHub Release
         shell: pwsh
@@ -126,14 +190,24 @@ jobs:
           gh release view "$env:RELEASE_TAG" *> $null
           if ($LASTEXITCODE -eq 0) {
             gh release upload "$env:RELEASE_TAG" `
-              "$env:RELEASE_ASSET" "$env:RELEASE_CHECKSUM" --clobber
+              "$env:RELEASE_ASSET" "$env:RELEASE_CHECKSUM" `
+              "$env:RELEASE_FRESH_ASSET" "$env:RELEASE_FRESH_CHECKSUM" --clobber
           }
           else {
+            $notesArgs = @('--generate-notes')
+            $version = [regex]::Escape($env:RELEASE_TAG)
+            $changelog = Get-Content .\CHANGELOG.md -Raw
+            $section = [regex]::Match($changelog, "(?ms)^## $version[^\S\r\n]*\r?\n(.*?)(?=^## |\z)")
+            if ($section.Success) {
+              $notesPath = Join-Path $env:RUNNER_TEMP 'release-notes.md'
+              Set-Content -LiteralPath $notesPath -Value $section.Groups[1].Value.Trim() -Encoding utf8
+              $notesArgs = @('--notes-file', $notesPath)
+            }
             gh release create "$env:RELEASE_TAG" `
               "$env:RELEASE_ASSET" "$env:RELEASE_CHECKSUM" `
+              "$env:RELEASE_FRESH_ASSET" "$env:RELEASE_FRESH_CHECKSUM" `
               --verify-tag `
-              --generate-notes `
-              --title "GI Macro Manager $env:RELEASE_TAG"
+              --title "GI Macro Manager $env:RELEASE_TAG" @notesArgs
           }
 
           if ($LASTEXITCODE -ne 0) {

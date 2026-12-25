@@ -1,0 +1,17 @@
+const fs = require('node:fs');
+const vm = require('node:vm');
+const assert = require('node:assert/strict');
+const source = fs.readFileSync(require('node:path').join(__dirname, '../UIHost/ui/app.js'), 'utf8');
+const start = source.indexOf('function reorderGameDllPaths(');
+const end = source.indexOf('\nfunction ', start + 1);
+const reorder = vm.runInNewContext(source.slice(start, end) + '\nreorderGameDllPaths;');
+const initial = ['a.dll', 'b.dll', 'c.dll'];
+const check = (s,t,after,want) => assert.deepEqual(Array.from(reorder(initial,s,t,after)),want);
+check('c.dll','a.dll',false,['c.dll','a.dll','b.dll']);
+check('a.dll','c.dll',true,['b.dll','c.dll','a.dll']);
+check('a.dll','b.dll',false,initial);
+check('b.dll','b.dll',true,initial);
+check('missing.dll','a.dll',false,initial);
+check('a.dll','missing.dll',true,initial);
+assert.deepEqual(initial,['a.dll','b.dll','c.dll']);
+console.log('PASS: DLL drag ordering in both directions, no-op and stale targets, original list preserved.');

@@ -11,10 +11,11 @@ public sealed class MainForm : Form
 {
     private const int WmNcLButtonDown = 0x00A1;
     private const int WmPromoteInterface = 0x8001;
+    private const int WmAnimateInterfaceOpening = 0x8002;
     private const int HtCaption = 0x0002;
 
-    private const int DefaultClientWidth = 1120;
-    private const int DefaultClientHeight = 720;
+    private const int DefaultClientWidth = WindowPlacementPolicy.DefaultWidth;
+    private const int DefaultClientHeight = WindowPlacementPolicy.DefaultHeight;
 
     private static readonly IReadOnlyDictionary<string, IReadOnlyDictionary<string, int>>
         WebEngineCommandSchema = new Dictionary<string, IReadOnlyDictionary<string, int>>(
@@ -23,9 +24,8 @@ public sealed class MainForm : Form
             ["requestState"] = CommandFields(),
             ["setCharacter"] = CommandFields(("value", 50)),
             ["setCombo"] = CommandFields(("value", 120)),
-            ["setAppMode"] = CommandFields(("value", 32)),
+            ["setTooltipsEnabled"] = CommandFields(("value", 8)),
             ["setSoundsEnabled"] = CommandFields(("value", 8)),
-            ["setSkipStopMode"] = CommandFields(("value", 16)),
             ["importMacro"] = CommandFields(
                 ("character", 50)),
             ["resolveImportConflict"] = CommandFields(
@@ -36,14 +36,17 @@ public sealed class MainForm : Form
                 ("comboId", 120),
                 ("comboName", 60),
                 ("tooltip", 80),
-                ("tag", 32)),
+                ("tag", 128)),
             ["deleteMacro"] = CommandFields(("comboId", 120)),
             ["exportMacro"] = CommandFields(("comboId", 120)),
             ["reorderMacros"] = CommandFields(("character", 50), ("comboIds", 16 * 1024)),
             ["setHotkey"] = CommandFields(("target", 32), ("value", 32)),
             ["setHotkeyScope"] = CommandFields(("value", 16)),
             ["resetHotkeys"] = CommandFields(),
+            ["setAutoLootEnabled"] = CommandFields(("value", 8)),
+            ["setAutoDialogueEnabled"] = CommandFields(("value", 8)),
             ["setAutoLaunchEnabled"] = CommandFields(("value", 8)),
+            ["setAutoShutdownEnabled"] = CommandFields(("value", 8)),
             ["startGame"] = CommandFields(),
             ["clearAutoLaunch"] = CommandFields(),
             ["reloadEngine"] = CommandFields(),
@@ -76,12 +79,25 @@ public sealed class MainForm : Form
     private readonly FpsUnlockService _fpsUnlockService;
     private readonly FpsMonitorService _fpsMonitorService;
     private readonly MacroEditorService _macroEditorService;
+    private (Rectangle Bounds, FormWindowState State, Rectangle MaximizedBounds, int Dpi)? _macroEditorWindowPlacement;
+    private bool _macroEditorFullscreen;
+    private FormWindowState _windowStateBeforeMinimize = FormWindowState.Normal;
     private readonly KeyboardRecordingService _keyboardRecordingService;
+    private LootPreviewForm? _lootPreview;
+    private readonly AutoLootService _autoLoot;
+    private readonly AutoDialogueService _autoDialogue;
+    private DialogueSetupForm? _dialogueSetup;
+    private string _lastDialogueStatus = "";
+    private long _nextReadinessCheck;
+    private bool _lootRecorderBlocked;
+    private bool _lootEditorOpen;
+    private string _lastLootStatus = "";
     private readonly CancellationTokenSource _lifetimeCancellation = new();
     private UpdateCheckResult? _availableUpdate;
     private bool _webReady;
     private bool _engineConnected;
     private bool _windowPlacementReady;
+    private bool _fittingWindowPlacement;
     private bool _macroRunning;
     private bool _updateOperationInProgress;
     private bool _closingForUpdate;
@@ -132,20 +148,25 @@ public sealed class MainForm : Form
         _iconsDirectory = Path.Combine(_rootDirectory, "Assets", "icons");
 
         Directory.CreateDirectory(_commandsDirectory);
+        _autoDialogue = new AutoDialogueService(settingsDirectory,
+            () => !_engineConnected || _macroRunning || _lootEditorOpen || _lootRecorderBlocked ||
+                _lootPreview is { IsDisposed: false, Visible: true } || _dialogueSetup is { IsDisposed: false, Visible: true });
+        _autoLoot = new AutoLootService(settingsDirectory,
+            () => !_engineConnected || _macroRunning || _lootEditorOpen || _lootRecorderBlocked || _autoDialogue.IsDetecting ||
+                _lootPreview is { IsDisposed: false, Visible: true } || _dialogueSetup is { IsDisposed: false, Visible: true });
 
         Text = "Macro Manager";
         AutoScaleMode = AutoScaleMode.Dpi;
         FormBorderStyle = FormBorderStyle.None;
         MaximizeBox = true;
-        MinimizeBox = false;
+        MinimizeBox = true;
         SizeGripStyle = SizeGripStyle.Hide;
         ShowIcon = true;
         BackColor = Color.FromArgb(15, 17, 23);
 
         StartPosition = FormStartPosition.CenterScreen;
         ClientSize = new Size(DefaultClientWidth, DefaultClientHeight);
-        MinimumSize = new Size(920, 600);
-        RestoreWindowPlacement();
+        MinimumSize = new Size(WindowPlacementPolicy.MinimumWidth, WindowPlacementPolicy.MinimumHeight);
         UpdateTaskbarIcon(string.Empty);
 
         // The AutoHotkey engine owns the only notification-area icon. The UI
@@ -159,7 +180,22 @@ public sealed class MainForm : Form
         _bridgeTimer.Tick += (_, _) =>
         {
             PollFileBridge();
+            if (IsDisposed || Disposing)
+            {
+                return;
+            }
+            RefreshAutomationReadiness();
             PostFpsStateIfChanged();
+            if (_lastDialogueStatus != _autoDialogue.Status)
+            {
+                _lastDialogueStatus = _autoDialogue.Status;
+                PostObjectToWeb(new { type = "autoDialogueStatus", message = _lastDialogueStatus });
+            }
+            if (_lastLootStatus != _autoLoot.Status)
+            {
+                _lastLootStatus = _autoLoot.Status;
+                PostObjectToWeb(new { type = "autoLootStatus", message = _lastLootStatus });
+            }
         };
 
         _windowPlacementTimer.Interval = 450;
@@ -172,9 +208,12 @@ public sealed class MainForm : Form
         Move += (_, _) => ScheduleWindowPlacementSave();
         SizeChanged += (_, _) =>
         {
+            if (WindowState != FormWindowState.Minimized) _windowStateBeforeMinimize = WindowState;
             ScheduleWindowPlacementSave();
             PostWindowState();
         };
+        // Let WinForms finish its per-monitor scaling before clamping bounds.
+        DpiChanged += (_, _) => QueueWindowFit();
 
         _singleInstanceTimer.Interval = 160;
         _singleInstanceTimer.Tick += (_, _) =>
@@ -187,21 +226,39 @@ public sealed class MainForm : Form
 
         Shown += async (_, _) =>
         {
+            // Handle/DeviceDpi are now valid; avoid scaling restored pixels a
+            // second time during WinForms' initial automatic scaling.
+            RestoreWindowPlacement();
             _windowPlacementReady = true;
+            SaveWindowPlacement();
             _singleInstanceTimer.Start();
             await InitializeWebViewAsync();
         };
         FormClosing += OnFormClosing;
         Deactivate += (_, _) => ReleaseInterfacePromotion();
 
-        Log($"UI started. Engine PID argument={_enginePid}; UI HWND={Handle}.");
+        Log($"UI started. Editor transition fix=34; Engine PID argument={_enginePid}; UI HWND={Handle}.");
     }
 
     protected override void WndProc(ref Message message)
     {
+        // This borderless window has its own chrome. Do not enter the native
+        // menu loop on a caption click/Alt+Space or a stray context-menu request.
+        if (WindowMessagePolicy.IsContextMenuRequest(message.Msg, message.WParam))
+        {
+            message.Result = 0;
+            return;
+        }
         if (message.Msg == WmPromoteInterface)
         {
             BeginInvoke((Action)ActivateExistingInstance);
+            message.Result = (nint)1;
+            return;
+        }
+
+        if (message.Msg == WmAnimateInterfaceOpening)
+        {
+            BeginInvoke((Action)NotifyInterfaceOpened);
             message.Result = (nint)1;
             return;
         }
@@ -219,6 +276,7 @@ public sealed class MainForm : Form
         }
 
         base.WndProc(ref message);
+        if (message.Msg == 0x007E) QueueWindowFit(); // WM_DISPLAYCHANGE
     }
 
     private async Task InitializeWebViewAsync()
@@ -235,10 +293,13 @@ public sealed class MainForm : Form
 
             var core = _webView.CoreWebView2;
             core.Settings.IsWebMessageEnabled = true;
-            core.Settings.AreDefaultContextMenusEnabled = _enableDevTools;
+            core.Settings.AreDefaultContextMenusEnabled = false;
             core.Settings.AreDevToolsEnabled = _enableDevTools;
             core.Settings.IsStatusBarEnabled = false;
             core.Settings.IsZoomControlEnabled = false;
+            core.Settings.IsPinchZoomEnabled = false;
+            _webView.ZoomFactorChanged += (_, _) => ResetWebZoom();
+            ResetWebZoom();
 
             var uiDirectory = Path.Combine(AppContext.BaseDirectory, "ui");
             if (!Directory.Exists(uiDirectory))
@@ -272,6 +333,8 @@ public sealed class MainForm : Form
                 }
 
                 _webReady = true;
+                ResetWebZoom();
+                Log($"UI scale fix=1; DPI={DeviceDpi}; zoom={_webView.ZoomFactor}; client={ClientSize}.");
                 BeginFileBridge();
                 PostWindowState();
                 PostFpsStateIfChanged(force: true);
@@ -347,6 +410,47 @@ public sealed class MainForm : Form
             action = normalizedAction;
             switch (action)
             {
+                case "importDroppedMacros":
+                    HandleDroppedMacroFiles(root, args);
+                    return;
+                case "setAutoDialogueEnabled":
+                    if (!_autoDialogue.HasCalibration) { RefreshAutomationReadiness(); return; }
+                    if (root.TryGetProperty("value", out var dialogueValue) &&
+                        dialogueValue.ValueKind == JsonValueKind.String && dialogueValue.GetString() == "0")
+                        _autoDialogue.Pause();
+                    break;
+                case "openDialogueSetup":
+                    _autoDialogue.Pause(); _autoLoot.Pause();
+                    SendEngineCommand("setAutoDialogueEnabled", new Dictionary<string, string?> { ["value"] = "0" });
+                    if (_dialogueSetup is null || _dialogueSetup.IsDisposed)
+                        _dialogueSetup = new DialogueSetupForm(Path.GetDirectoryName(_windowPlacementPath)!,
+                            root.TryGetProperty("theme", out var dialogueTheme) && dialogueTheme.ValueKind == JsonValueKind.String && dialogueTheme.GetString() == "light",
+                            _rootDirectory);
+                    _dialogueSetup.Show();
+                    if (_dialogueSetup.WindowState == FormWindowState.Minimized) _dialogueSetup.WindowState = FormWindowState.Normal;
+                    _dialogueSetup.Activate();
+                    return;
+                case "setAutoLootEnabled":
+                    if (!_autoLoot.HasCalibration) { RefreshAutomationReadiness(); return; }
+                    if (root.TryGetProperty("value", out var lootValue) &&
+                        lootValue.ValueKind == JsonValueKind.String && lootValue.GetString() == "0")
+                        _autoLoot.Pause();
+                    break;
+                case "openLootPreview":
+                    _autoDialogue.Pause();
+                    _autoLoot.Pause();
+                    SendEngineCommand("setAutoLootEnabled", new Dictionary<string, string?> { ["value"] = "0" });
+                    if (_lootPreview is null || _lootPreview.IsDisposed)
+                    {
+                        var lightTheme = root.TryGetProperty("theme", out var lootTheme) &&
+                            lootTheme.ValueKind == JsonValueKind.String && lootTheme.GetString() == "light";
+                        _lootPreview = new LootPreviewForm(Path.GetDirectoryName(_windowPlacementPath)!, lightTheme, _rootDirectory);
+                    }
+                    _lootPreview.Show();
+                    if (_lootPreview.WindowState == FormWindowState.Minimized)
+                        _lootPreview.WindowState = FormWindowState.Normal;
+                    _lootPreview.Activate();
+                    return;
                 case "windowClose":
                     HideInterfaceWindow();
                     return;
@@ -354,15 +458,19 @@ public sealed class MainForm : Form
                     HideInterfaceWindow();
                     return;
                 case "windowToggleMaximize":
-                    ToggleWindowMaximize();
+                    QueueWindowAction(ToggleWindowMaximize);
+                    return;
+                case "windowMinimize":
+                    QueueWindowAction(() => WindowState = FormWindowState.Minimized);
                     return;
                 case "windowDrag":
-                    BeginWindowDrag();
+                    QueueWindowAction(BeginWindowDrag);
                     return;
                 case "setTransientTopMost":
                     HandleSetTransientTopMost(root);
                     return;
                 case "browseGameDlls":
+                case "reorderGameDlls":
                 case "removeGameDll":
                 case "setGameDllsEnabled":
                     HandleGameDllCommand(root, action);
@@ -389,10 +497,12 @@ public sealed class MainForm : Form
                     HandleSetFpsOverlayEnabled(root);
                     return;
                 case "loadMacroDefinition":
-                    HandleLoadMacroDefinition(root);
+                    var loadRequest = root.Clone();
+                    QueueWindowAction(() => HandleLoadMacroDefinition(loadRequest));
                     return;
                 case "createMacroDefinition":
-                    HandleCreateMacroDefinition(root);
+                    var createRequest = root.Clone();
+                    QueueWindowAction(() => HandleCreateMacroDefinition(createRequest));
                     return;
                 case "saveMacroDefinition":
                     HandleSaveMacroDefinition(root);
@@ -422,8 +532,7 @@ public sealed class MainForm : Form
                     HandleToggleMacroRecording();
                     return;
                 case "closeMacroEditorSession":
-                    SendEngineCommand("stopMacroPreview", reportFailure: false);
-                    CloseMacroRecordingSession();
+                    QueueWindowAction(CloseMacroEditorSession);
                     return;
             }
 
@@ -446,6 +555,40 @@ public sealed class MainForm : Form
                 ["type"] = "error",
                 ["message"] = "The interface sent an invalid command."
             });
+        }
+    }
+
+    private void HandleDroppedMacroFiles(JsonElement root, CoreWebView2WebMessageReceivedEventArgs args)
+    {
+        try
+        {
+            if (_macroRunning) throw new InvalidOperationException("Release the trigger before importing a macro.");
+            if (!TryReadWebString(root, "character", 50, out var character) || string.IsNullOrWhiteSpace(character))
+                throw new InvalidOperationException("Select a character first.");
+            var objects = args.AdditionalObjects;
+            if (objects.Count is < 1 or > 20)
+                throw new InvalidOperationException("Drop between 1 and 20 .ahk files at a time.");
+            var paths = new List<string>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var item in objects)
+            {
+                if (item is not CoreWebView2File file)
+                    throw new InvalidOperationException("Only local .ahk files can be imported.");
+                var path = Path.GetFullPath(file.Path);
+                if (!Path.GetExtension(path).Equals(".ahk", StringComparison.OrdinalIgnoreCase) || !File.Exists(path) ||
+                    !LineProtocol.TryNormalizeCommandValue(path, 2048, out var normalized) || normalized != path)
+                    throw new InvalidOperationException("Drop valid local .ahk files. Folders and other file types are not supported.");
+                if (seen.Add(path)) paths.Add(path);
+            }
+            var command = new Dictionary<string, string?> { ["character"] = character,
+                ["fileCount"] = paths.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) };
+            for (var index = 0; index < paths.Count; index++) command["sourcePath" + (index + 1)] = paths[index];
+            SendEngineCommand("importMacroFiles", command);
+        }
+        catch (Exception exception) when (exception is ArgumentException or IOException or UnauthorizedAccessException or
+            InvalidOperationException or System.Runtime.InteropServices.COMException)
+        {
+            PostToWeb(new Dictionary<string, string> { ["type"] = "error", ["message"] = exception.Message });
         }
     }
 
@@ -501,12 +644,7 @@ public sealed class MainForm : Form
         try
         {
             var document = _macroEditorService.Load(comboId);
-            PostObjectToWeb(new
-            {
-                type = "macroEditorDocument",
-                document
-            });
-            OpenMacroRecordingSession(document.CanEditEvents);
+            PresentMacroEditorDocument(document);
         }
         catch (Exception exception) when (IsMacroEditorFailure(exception))
         {
@@ -532,12 +670,7 @@ public sealed class MainForm : Form
         try
         {
             var document = _macroEditorService.CreateDraft(character);
-            PostObjectToWeb(new
-            {
-                type = "macroEditorDocument",
-                document
-            });
-            OpenMacroRecordingSession(document.CanEditEvents);
+            PresentMacroEditorDocument(document);
         }
         catch (Exception exception) when (IsMacroEditorFailure(exception))
         {
@@ -616,8 +749,52 @@ public sealed class MainForm : Form
         return true;
     }
 
+    private void RefreshAutomationReadiness()
+    {
+        if (Environment.TickCount64 < _nextReadinessCheck) return;
+        _nextReadinessCheck = Environment.TickCount64 + 1000;
+        var loot = _autoLoot.HasCalibration;
+        var dialogue = _autoDialogue.HasCalibration;
+        if (!loot) _autoLoot.Synchronize(new Dictionary<string, string> { ["autoLootEnabled"] = "0" });
+        if (!dialogue) _autoDialogue.Synchronize(new Dictionary<string, string> { ["autoDialogueEnabled"] = "0" });
+        PostObjectToWeb(new { type = "automationReadiness", loot, dialogue });
+        if (_engineConnected)
+            SendEngineCommand("setAutomationReady", new Dictionary<string, string?>
+                { ["loot"] = loot ? "1" : "0", ["dialogue"] = dialogue ? "1" : "0" });
+    }
+
+    private void PresentMacroEditorDocument(MacroEditorDocument document)
+    {
+        var timer = Stopwatch.StartNew();
+        // Finish hook registration and native layout before posting the
+        // document: the WebView must not start its animation while this UI
+        // thread is still occupied with recorder/window setup.
+        OpenMacroRecordingSession(document.CanEditEvents);
+        var recorderMs = timer.ElapsedMilliseconds;
+        EnterMacroEditorFullscreen();
+        var windowMs = timer.ElapsedMilliseconds - recorderMs;
+        PostObjectToWeb(new { type = "macroEditorDocument", document });
+        Log($"Macro editor open: recorder={recorderMs}ms; window={windowMs}ms; total={timer.ElapsedMilliseconds}ms.");
+    }
+
+    private void CloseMacroEditorSession()
+    {
+        var timer = Stopwatch.StartNew();
+        var hadSession = _lootEditorOpen || _macroEditorWindowPlacement is not null;
+        // Disable input capture before resizing, then send one cleanup request.
+        CloseMacroRecordingSession();
+        var recorderMs = timer.ElapsedMilliseconds;
+        ExitMacroEditorFullscreen();
+        var windowMs = timer.ElapsedMilliseconds - recorderMs;
+        SendEngineCommand("stopMacroPreview", reportFailure: false);
+        if (hadSession)
+            Log($"Macro editor close: recorder={recorderMs}ms; window={windowMs}ms; total={timer.ElapsedMilliseconds}ms.");
+    }
+
     private void OpenMacroRecordingSession(bool canEditEvents)
     {
+        _lootEditorOpen = true;
+        _autoDialogue.Pause(); _autoLoot.Pause();
         try
         {
             _keyboardRecordingService.SetAvailable(canEditEvents);
@@ -631,6 +808,7 @@ public sealed class MainForm : Form
 
     private void CloseMacroRecordingSession()
     {
+        _lootEditorOpen = false;
         _keyboardRecordingService.SetAvailable(false);
     }
 
@@ -689,6 +867,8 @@ public sealed class MainForm : Form
 
     private void PostMacroRecordingSnapshot(MacroRecordingSnapshot snapshot)
     {
+        _lootRecorderBlocked = snapshot.Available;
+        if (_lootRecorderBlocked) { _autoDialogue.Pause(); _autoLoot.Pause(); }
         PostObjectToWeb(new
         {
             type = "macroRecordingState",
@@ -751,8 +931,82 @@ public sealed class MainForm : Form
         }
     }
 
+    private void QueueWindowAction(Action action)
+    {
+        if (IsDisposed || Disposing || !IsHandleCreated) return;
+        // Native move/resize and recorder hooks must run after WebView2's event
+        // callback returns; a nested message loop in that callback can stall it.
+        BeginInvoke((Action)(() =>
+        {
+            if (!IsDisposed && !Disposing) action();
+        }));
+    }
+
+    private void EnterMacroEditorFullscreen()
+    {
+        if (_macroEditorWindowPlacement is not null) return;
+        _macroEditorWindowPlacement = (WindowState == FormWindowState.Normal ? Bounds : RestoreBounds,
+            WindowState == FormWindowState.Minimized ? FormWindowState.Normal : WindowState, MaximizedBounds, DeviceDpi);
+        _windowPlacementTimer.Stop();
+        _macroEditorFullscreen = true;
+        var screenBounds = Screen.FromControl(this).Bounds;
+        SuspendLayout();
+        try
+        {
+            WindowState = FormWindowState.Normal;
+            // A borderless window can fill a monitor with a single bounds
+            // update, without the restore/maximize system animation cycle.
+            Bounds = screenBounds;
+        }
+        finally { ResumeLayout(performLayout: true); }
+        PostWindowState();
+    }
+
+    private void ExitMacroEditorFullscreen()
+    {
+        if (_macroEditorWindowPlacement is not { } placement) return;
+        SuspendLayout();
+        try
+        {
+            WindowState = FormWindowState.Normal;
+            ApplyWindowPlacement(new WindowPlacement
+            {
+                X = placement.Bounds.X, Y = placement.Bounds.Y,
+                Width = placement.Bounds.Width, Height = placement.Bounds.Height,
+                Dpi = placement.Dpi, Maximized = placement.State == FormWindowState.Maximized
+            });
+        }
+        finally
+        {
+            ResumeLayout(performLayout: true);
+            _macroEditorWindowPlacement = null;
+            _macroEditorFullscreen = false;
+        }
+        PostWindowState();
+    }
+
     private void ToggleWindowMaximize()
     {
+        if (_macroEditorWindowPlacement is { } placement)
+        {
+            _macroEditorFullscreen = !_macroEditorFullscreen;
+            if (_macroEditorFullscreen)
+            {
+                WindowState = FormWindowState.Normal;
+                Bounds = Screen.FromControl(this).Bounds;
+            }
+            else
+            {
+                ApplyWindowPlacement(new WindowPlacement
+                {
+                    X = placement.Bounds.X, Y = placement.Bounds.Y,
+                    Width = placement.Bounds.Width, Height = placement.Bounds.Height,
+                    Dpi = placement.Dpi, Maximized = false
+                });
+            }
+            PostWindowState();
+            return;
+        }
         if (WindowState != FormWindowState.Maximized)
         {
             MaximizedBounds = Screen.FromControl(this).WorkingArea;
@@ -768,7 +1022,8 @@ public sealed class MainForm : Form
         PostObjectToWeb(new
         {
             type = "windowState",
-            maximized = WindowState == FormWindowState.Maximized
+            maximized = _macroEditorFullscreen ||
+                (WindowState == FormWindowState.Minimized ? _windowStateBeforeMinimize : WindowState) == FormWindowState.Maximized
         });
     }
 
@@ -803,6 +1058,12 @@ public sealed class MainForm : Form
 
         _engineConnected = true;
         Log($"Received optional WM_COPYDATA engine message type={type}.");
+        if (message.TryGetValue("macroRunning", out var running))
+            _macroRunning = running is "1" or "true";
+        if (message.TryGetValue("tooltipsEnabled", out var tooltipSetting))
+            _keyboardRecordingService.SetTooltipsEnabled(tooltipSetting is "1" or "true");
+        _autoDialogue.Synchronize(message);
+        _autoLoot.Synchronize(message);
         SynchronizeMacroRecorderHotkey(message);
         UpdateTaskbarIconFromState(message);
         PostToWeb(message);
@@ -899,7 +1160,10 @@ public sealed class MainForm : Form
         SendEngineCommand("uiReady", reportFailure: false);
 
         PollFileBridge();
-        _bridgeTimer.Start();
+        if (!IsDisposed && !Disposing)
+        {
+            _bridgeTimer.Start();
+        }
     }
 
     private void PollFileBridge()
@@ -919,6 +1183,15 @@ public sealed class MainForm : Form
             if (_engineConnected)
             {
                 _engineConnected = false;
+            }
+
+            // The window may have been hidden by the close button. If the
+            // engine exits before its final message reaches us, the hidden UI
+            // must still release WebView2 and the files in dist.
+            if (_enginePid > 0)
+            {
+                _allowProcessExit = true;
+                Close();
             }
 
             return;
@@ -966,6 +1239,10 @@ public sealed class MainForm : Form
             _macroRunning = state.TryGetValue("macroRunning", out var macroRunningText) &&
                 (macroRunningText.Equals("1", StringComparison.OrdinalIgnoreCase) ||
                  macroRunningText.Equals("true", StringComparison.OrdinalIgnoreCase));
+            if (state.TryGetValue("tooltipsEnabled", out var tooltipSetting))
+                _keyboardRecordingService.SetTooltipsEnabled(tooltipSetting is "1" or "true");
+            _autoDialogue.Synchronize(state);
+            _autoLoot.Synchronize(state);
             SynchronizeMacroRecorderHotkey(state);
             UpdateTaskbarIconFromState(state);
             PostToWeb(state);
@@ -1125,7 +1402,7 @@ public sealed class MainForm : Form
 
     private void ScheduleWindowPlacementSave()
     {
-        if (!_windowPlacementReady || WindowState != FormWindowState.Normal)
+        if (!_windowPlacementReady || _fittingWindowPlacement || _macroEditorWindowPlacement is not null || WindowState != FormWindowState.Normal)
         {
             return;
         }
@@ -1134,72 +1411,102 @@ public sealed class MainForm : Form
         _windowPlacementTimer.Start();
     }
 
+    private void ResetWebZoom()
+    {
+        if (!IsDisposed && !Disposing && _webView.CoreWebView2 is not null &&
+            Math.Abs(_webView.ZoomFactor - 1.0) > .0001)
+            _webView.ZoomFactor = 1.0;
+    }
+
+    private bool _windowFitQueued;
+    private void QueueWindowFit()
+    {
+        if (!_windowPlacementReady || _fittingWindowPlacement || _windowFitQueued ||
+            IsDisposed || Disposing || !IsHandleCreated) return;
+        _windowFitQueued = true;
+        BeginInvoke((Action)(() =>
+        {
+            _windowFitQueued = false;
+            if (IsDisposed || Disposing) return;
+            var screen = Screen.FromControl(this);
+            if (WindowState == FormWindowState.Minimized) return;
+            if (_macroEditorFullscreen)
+            {
+                MinimumSize = WindowPlacementPolicy.MinimumSize(DeviceDpi, screen.WorkingArea);
+                Bounds = screen.Bounds;
+                return;
+            }
+            if (WindowState == FormWindowState.Maximized)
+            {
+                MinimumSize = WindowPlacementPolicy.MinimumSize(DeviceDpi, screen.WorkingArea);
+                MaximizedBounds = screen.WorkingArea;
+            }
+            else
+            {
+                ApplyWindowPlacement(new WindowPlacement
+                {
+                    X = Left, Y = Top, Width = Width, Height = Height,
+                    Dpi = DeviceDpi, ScreenName = screen.DeviceName
+                });
+            }
+            SaveWindowPlacement();
+            ResetWebZoom();
+        }));
+    }
+
     private void RestoreWindowPlacement()
     {
+        WindowPlacement? saved = null;
         try
         {
-            if (!File.Exists(_windowPlacementPath))
-            {
-                return;
-            }
-
-            var json = File.ReadAllText(_windowPlacementPath);
-            var placement = JsonSerializer.Deserialize<WindowPlacement>(json);
-            if (placement is null)
-            {
-                return;
-            }
-
-            var restoredWidth = Math.Max(MinimumSize.Width, placement.Width > 0 ? placement.Width : DefaultClientWidth);
-            var restoredHeight = Math.Max(MinimumSize.Height, placement.Height > 0 ? placement.Height : DefaultClientHeight);
-            var requestedBounds = new Rectangle(
-                placement.X,
-                placement.Y,
-                restoredWidth,
-                restoredHeight);
-
-            var targetScreen = Screen.AllScreens
-                .OrderByDescending(screen =>
-                {
-                    var intersection = Rectangle.Intersect(
-                        screen.WorkingArea,
-                        requestedBounds);
-                    return intersection.Width * intersection.Height;
-                })
-                .FirstOrDefault();
-
-            if (targetScreen is null)
-            {
-                return;
-            }
-
-            var workingArea = targetScreen.WorkingArea;
-            var width = Math.Min(restoredWidth, workingArea.Width);
-            var height = Math.Min(restoredHeight, workingArea.Height);
-            var maxX = Math.Max(
-                workingArea.Left,
-                workingArea.Right - width);
-            var maxY = Math.Max(
-                workingArea.Top,
-                workingArea.Bottom - height);
-            var x = Math.Clamp(placement.X, workingArea.Left, maxX);
-            var y = Math.Clamp(placement.Y, workingArea.Top, maxY);
-
-            StartPosition = FormStartPosition.Manual;
-            Bounds = new Rectangle(x, y, width, height);
-            if (placement.Maximized)
-            {
-                MaximizedBounds = workingArea;
-                WindowState = FormWindowState.Maximized;
-            }
+            if (File.Exists(_windowPlacementPath))
+                saved = JsonSerializer.Deserialize<WindowPlacement>(File.ReadAllText(_windowPlacementPath));
         }
-        catch (Exception exception) when (
-            exception is IOException ||
-            exception is UnauthorizedAccessException ||
-            exception is JsonException)
+        catch (Exception exception) when (exception is IOException ||
+            exception is UnauthorizedAccessException || exception is JsonException)
         {
             Log($"Could not restore window placement: {exception.Message}");
         }
+        ApplyWindowPlacement(saved, migratePreviousDefault: true);
+    }
+
+    private void ApplyWindowPlacement(WindowPlacement? saved, bool migratePreviousDefault = false)
+    {
+        var target = Screen.FromControl(this);
+        if (saved is not null)
+        {
+            var named = Screen.AllScreens.FirstOrDefault(screen =>
+                screen.DeviceName.Equals(saved.ScreenName, StringComparison.OrdinalIgnoreCase));
+            // Use 64-bit edges so corrupted/extreme saved coordinates cannot
+            // overflow Rectangle.Right and select an unrelated monitor.
+            long Overlap(Screen screen)
+            {
+                var area = screen.WorkingArea;
+                return Math.Max(0L, Math.Min((long)saved.X + Math.Max(saved.Width, 1), area.Right) - Math.Max((long)saved.X, area.Left)) *
+                    Math.Max(0L, Math.Min((long)saved.Y + Math.Max(saved.Height, 1), area.Bottom) - Math.Max((long)saved.Y, area.Top));
+            }
+            var intersecting = Screen.AllScreens.OrderByDescending(Overlap).FirstOrDefault();
+            target = named ?? (intersecting is not null && Overlap(intersecting) > 0
+                ? intersecting : Screen.PrimaryScreen ?? target);
+        }
+        _fittingWindowPlacement = true;
+        try
+        {
+            StartPosition = FormStartPosition.Manual;
+            if (Screen.FromControl(this).DeviceName != target.DeviceName)
+            {
+                // Moving the real window gives DeviceDpi for the target monitor
+                // without querying DPI from a context with different awareness.
+                MinimumSize = Size.Empty;
+                Location = target.WorkingArea.Location;
+            }
+            var resolved = WindowPlacementPolicy.Resolve(saved, DeviceDpi, target.WorkingArea, migratePreviousDefault);
+            MinimumSize = WindowPlacementPolicy.MinimumSize(DeviceDpi, target.WorkingArea);
+            Bounds = resolved.Bounds;
+            MaximizedBounds = target.WorkingArea;
+            if (resolved.Maximized) WindowState = FormWindowState.Maximized;
+        }
+        finally { _fittingWindowPlacement = false; }
     }
 
     private void SaveWindowPlacement()
@@ -1211,14 +1518,18 @@ public sealed class MainForm : Form
 
         try
         {
-            var savedBounds = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
+            var savedBounds = _macroEditorWindowPlacement?.Bounds ?? (WindowState == FormWindowState.Normal ? Bounds : RestoreBounds);
             var placement = new WindowPlacement
             {
                 X = savedBounds.Left,
                 Y = savedBounds.Top,
                 Width = savedBounds.Width,
                 Height = savedBounds.Height,
-                Maximized = WindowState == FormWindowState.Maximized
+                Dpi = _macroEditorWindowPlacement?.Dpi ?? DeviceDpi,
+                ScreenName = Screen.FromRectangle(savedBounds).DeviceName,
+                WindowSizeRevision = WindowPlacementPolicy.CurrentWindowSizeRevision,
+                Maximized = (_macroEditorWindowPlacement?.State ??
+                    (WindowState == FormWindowState.Minimized ? _windowStateBeforeMinimize : WindowState)) == FormWindowState.Maximized
             };
 
             var json = JsonSerializer.Serialize(
@@ -1246,7 +1557,8 @@ public sealed class MainForm : Form
 
         if (WindowState == FormWindowState.Minimized)
         {
-            WindowState = FormWindowState.Normal;
+            WindowState = _windowStateBeforeMinimize;
+            if (_macroEditorFullscreen) Bounds = Screen.FromControl(this).Bounds;
         }
 
         Show();
@@ -1257,6 +1569,15 @@ public sealed class MainForm : Form
         Activate();
         _ = SetForegroundWindow(Handle);
         Focus();
+        NotifyInterfaceOpened();
+    }
+
+    private void NotifyInterfaceOpened()
+    {
+        if (_webReady && !IsDisposed && !Disposing)
+        {
+            PostObjectToWeb(new { type = "interfaceOpened" });
+        }
     }
 
     private void HideInterfaceWindow()
@@ -1322,6 +1643,10 @@ public sealed class MainForm : Form
         }
 
         _updateService.Dispose();
+        _autoDialogue.Dispose();
+        _dialogueSetup?.Dispose();
+        _autoLoot.Dispose();
+        _lootPreview?.Dispose();
         _fpsMonitorService.Dispose();
         _fpsUnlockService.Dispose();
         _keyboardRecordingService.SnapshotChanged -= OnMacroRecordingSnapshotChanged;
@@ -1808,7 +2133,7 @@ public sealed class MainForm : Form
         }
 
         return File.Exists(Path.Combine(rootDirectory, "UMM.UI.exe")) &&
-               File.Exists(Path.Combine(rootDirectory, "UMM.Engine.ahk")) &&
+               File.Exists(Path.Combine(rootDirectory, "GI Macro Manager.ahk")) &&
                Directory.Exists(Path.Combine(rootDirectory, "ui"));
     }
 
@@ -1846,6 +2171,13 @@ public sealed class MainForm : Form
                 };
                 if (dialog.ShowDialog(this) == DialogResult.OK)
                     _gameDllSettings.Add(dialog.FileNames);
+            }
+            else if (action == "reorderGameDlls")
+            {
+                if (!root.TryGetProperty("paths", out var paths) || paths.ValueKind != JsonValueKind.Array ||
+                    paths.EnumerateArray().Any(item => item.ValueKind != JsonValueKind.String))
+                    throw new InvalidOperationException("The DLL order was rejected.");
+                _gameDllSettings.Reorder(paths.EnumerateArray().Select(item => item.GetString()!).ToArray());
             }
             else if (action == "removeGameDll")
             {
@@ -2077,6 +2409,7 @@ public sealed class MainForm : Form
 
     private void BeginWindowDrag()
     {
+        if (_macroEditorWindowPlacement is not null || (Control.MouseButtons & MouseButtons.Left) == 0) return;
         var dragStart = Cursor.Position;
         ReleaseCapture();
         _ = SendMessage(Handle, WmNcLButtonDown, (nint)HtCaption, 0);
@@ -2110,12 +2443,4 @@ public sealed class MainForm : Form
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool SetForegroundWindow(nint windowHandle);
 
-    private sealed class WindowPlacement
-    {
-        public int X { get; init; }
-        public int Y { get; init; }
-        public int Width { get; init; }
-        public int Height { get; init; }
-        public bool Maximized { get; init; }
-    }
 }

@@ -56,8 +56,11 @@ global CurrentCharacter := ""
 global CurrentMacro := ""
 global CurrentCatalogSchemaVersion := 4
 global AppMode := "CharacterCombos"
-global SkipStopMode := "Release"
+global AutoDialogueEnabled := false
+global AutoLootReady := false
+global AutoDialogueReady := false
 global SoundsEnabled := true
+global TooltipsEnabled := true
 global MacroRunning := false
 global StopRequested := false
 global HotkeyScope := "GameOnly"
@@ -69,11 +72,15 @@ global ComboToggleKey := ""
 global ComboToggleHotkey := ""
 global CharacterToggleKey := ""
 global CharacterToggleHotkey := ""
-global ModeToggleKey := ""
-global ModeToggleHotkey := ""
+global AutoDialogueKey := ""
+global AutoDialogueHotkey := ""
 global InterfaceKey := ""
 global InterfaceHotkey := ""
 global RecorderHotkey := ""
+global AutoLootKey := ""
+global AutoLootHotkey := ""
+global AutoLootEnabled := false
+global AutoLootEpoch := 0
 global ManagedHotkeyWindowSelector := ""
 global MacroTriggerByHotkey := {}
 global MacroTriggerBindings := []
@@ -92,15 +99,16 @@ global AState := false
 global DState := false
 global TimerResolutionOn := false
 global PerformanceModeOn := false
-global SkipInitialPressed := "|"
-global SkipInterruptKeyList := ""
 
 global AssetsDir := ""
 global IconDir := ""
 global SoundDir := ""
-global AppVersion := "v1.7.7"
+global AppVersion := "v1.7.8"
 global AutoLaunchExePath := ""
 global AutoLaunchEnabled := false
+global AutoShutdownEnabled := true
+global AutoShutdownGameSeen := false
+global AutoShutdownMissingSince := 0
 global WebUIHwnd := 0
 global WebUIPid := 0
 global WebUIExePath := ""
@@ -125,6 +133,8 @@ global CharacterOrder := []
 global CharacterLibrary := {}
 global CharacterLibraryOrder := []
 global PendingMacroImport := ""
+global MacroImportQueue := []
+global MacroImportProcessing := false
 global ActiveMacroPid := 0
 global MacroPreviewPath := ""
 global MacroPreviewExecuting := false
@@ -144,6 +154,7 @@ UpdateTrayText()
 
 WebUI_FileBridgeInitialize()
 SetTimer, WebUIFileBridgeTick, 200, -20
+SetTimer, AutoShutdownWatchTick, 1000
 
 if (!LaunchWebUI())
     MsgBox, 48, Macro Manager, Unable to open the WebView2 interface.`nMacro Manager will remain available from the tray menu.
@@ -250,19 +261,11 @@ ToggleCombo:
     SetMode(GetNextCombo(CurrentCharacter, CurrentMacro), true)
 return
 
-ToggleAppMode:
-    if (AppMode = "CharacterCombos")
-        SetAppMode("SkipDialogs", true)
-    else
-        SetAppMode("CharacterCombos", true)
-return
-
-SelectAppModeCharacterCombos:
-    SetAppMode("CharacterCombos")
-return
-
-SelectAppModeSkipDialogs:
-    SetAppMode("SkipDialogs")
+ToggleAutoDialogue:
+    AutoDialogue_SetEnabled(!AutoDialogueEnabled)
+    ShowShortcutTooltip(AutoDialogueReady ? "Auto Dialogue: " . (AutoDialogueEnabled ? "ON" : "OFF") : "Calibrate Auto Dialogue first", 900)
+    dialogueToggleHeldKey := AutoDialogueKey
+    KeyWait, %dialogueToggleHeldKey%
 return
 
 ToggleCharacter:
@@ -339,8 +342,6 @@ Trigger_Down:
     try {
         if (MacroPreviewPath != "")
             RunMacroPreviewProcess(TriggerKey)
-        else if (AppMode = "SkipDialogs")
-            Run_SkipDialogs()
         else
             RunSelectedMacroProcess()
     } finally {
@@ -354,14 +355,16 @@ Trigger_Down:
 return
 
 Trigger_Up:
-    if (!MacroPreviewExecuting && AppMode = "SkipDialogs" && SkipStopMode = "AnyKey")
-        return
     StopRequested := true
     StopActiveMacroProcess()
 return
 
 WebUIFileBridgeTick:
     WebUI_FileBridgeTick()
+return
+
+MacroCatalogImportQueueTick:
+    MacroCatalog_ProcessImportQueue()
 return
 
 
@@ -544,10 +547,11 @@ WebUI_ReadCommandPayload(commandPath, ByRef payload) {
 
 WebUI_FileBridgeWriteState(payload := "") {
     global WebBridgeStateFile, WebBridgeLastStateTick, WebBridgeInitialized
-    global SoundsEnabled, MacroRunning, AppMode, SkipStopMode, HotkeyScope
+    global SoundsEnabled, MacroRunning, AppMode, HotkeyScope
     global CurrentCharacter, CurrentMacro
-    global TriggerKey, ComboToggleKey, CharacterToggleKey, ModeToggleKey, InterfaceKey, RecorderHotkey
-    global AutoLaunchExePath, AutoLaunchEnabled, AppVersion, PendingMacroImport
+    global TriggerKey, ComboToggleKey, CharacterToggleKey, AutoDialogueKey, InterfaceKey, RecorderHotkey, AutoLootKey
+    global AutoShutdownEnabled, AutoLaunchExePath, AutoLaunchEnabled, AppVersion, PendingMacroImport
+    global AutoDialogueEnabled, AutoLootEnabled, AutoLootEpoch
 
     if (!WebBridgeInitialized || WebBridgeStateFile = "")
         return false
@@ -572,10 +576,10 @@ WebUI_FileBridgeWriteState(payload := "") {
         payload := "type=state"
             . "`nenginePid=" . enginePid
             . "`nheartbeat=" . A_TickCount
+            . "`ntooltipsEnabled=" . (TooltipsEnabled ? 1 : 0)
             . "`nsoundsEnabled=" . (SoundsEnabled ? 1 : 0)
             . "`nmacroRunning=" . (MacroRunning ? 1 : 0)
             . "`nappMode=" . AppMode
-            . "`nskipStopMode=" . SkipStopMode
             . "`nhotkeyScope=" . HotkeyScope
             . "`ncharacter=" . CurrentCharacter
             . "`ncombo=" . CurrentMacro
@@ -584,11 +588,17 @@ WebUI_FileBridgeWriteState(payload := "") {
             . "`ntriggerKey=" . TriggerKey
             . "`ncomboToggleKey=" . ComboToggleKey
             . "`ncharacterToggleKey=" . CharacterToggleKey
-            . "`nmodeToggleKey=" . ModeToggleKey
+            . "`nautoDialogueKey=" . AutoDialogueKey
             . "`ninterfaceKey=" . InterfaceKey
             . "`nrecorderHotkey=" . RecorderHotkey
+            . "`nautoLootKey=" . AutoLootKey
+            . "`nautoLootEnabled=" . (AutoLootEnabled ? 1 : 0)
+            . "`nautoDialogueEnabled=" . (AutoDialogueEnabled ? 1 : 0)
+            . "`nautoLootEpoch=" . AutoLootEpoch
+            . "`nautoLootReceiver=" . A_ScriptHwnd
             . "`nautoLaunchPath=" . AutoLaunchExePath
             . "`nautoLaunchEnabled=" . (AutoLaunchEnabled ? 1 : 0)
+            . "`nautoShutdownEnabled=" . (AutoShutdownEnabled ? 1 : 0)
             . "`nimportConflictRequestId=" . importConflictRequestId
             . "`nimportConflictName=" . importConflictName
             . "`nimportConflictCharacter=" . importConflictCharacter
@@ -651,6 +661,8 @@ WebUI_PromoteWindow(hwnd, temporarilyTopMost := false) {
     WinSet, AlwaysOnTop, Off, ahk_id %hwnd%
     if (temporarilyTopMost)
         PostMessage, 0x8001, 0, 0,, ahk_id %hwnd%
+    else
+        PostMessage, 0x8002, 0, 0,, ahk_id %hwnd%
     WinActivate, ahk_id %hwnd%
     return true
 }
@@ -824,17 +836,30 @@ WebUI_IsSafeProtocolValue(value, maximumLength) {
 }
 
 WebUI_IsAllowedAction(action) {
-    static allowedActions := "|uiReady|uiClosed|requestState|setCharacter|setCombo|setAppMode|setSoundsEnabled|setSkipStopMode|importMacro|resolveImportConflict|editMacro|deleteMacro|exportMacro|reorderMacros|refreshMacroCatalog|startMacroPreview|stopMacroPreview|setHotkey|setHotkeyScope|resetHotkeys|setAutoLaunchPath|setAutoLaunchEnabled|browseAutoLaunch|startGame|clearAutoLaunch|reloadEngine|exitEngine|"
+    static allowedActions := "|uiReady|uiClosed|requestState|setCharacter|setCombo|setSoundsEnabled|setTooltipsEnabled|importMacro|importMacroFiles|resolveImportConflict|editMacro|deleteMacro|exportMacro|reorderMacros|refreshMacroCatalog|startMacroPreview|stopMacroPreview|setAutoLootEnabled|setAutoDialogueEnabled|setAutomationReady|setHotkey|setHotkeyScope|resetHotkeys|setAutoLaunchPath|setAutoLaunchEnabled|setAutoShutdownEnabled|browseAutoLaunch|startGame|clearAutoLaunch|reloadEngine|exitEngine|"
     return InStr(allowedActions, "|" . action . "|", true)
 }
 
 WebUI_HandleCommand(message) {
-    global MacroRunning, SoundsEnabled, SkipStopMode
-    global AutoLaunchExePath, AutoLaunchEnabled, ConfigFile
+    global MacroRunning, SoundsEnabled
+    global AutoShutdownEnabled, AutoLaunchExePath, AutoLaunchEnabled, ConfigFile
     global CurrentCharacter, CurrentMacro, CharacterOrder
 
     action := message.HasKey("action") ? message.action : ""
     value := message.HasKey("value") ? message.value : ""
+
+    if (action = "setAutomationReady") {
+        Automation_SetReady(WebUI_ToBool(message.loot), WebUI_ToBool(message.dialogue))
+        return
+    }
+    if (action = "setAutoDialogueEnabled") {
+        AutoDialogue_SetEnabled(WebUI_ToBool(value))
+        return
+    }
+    if (action = "setAutoLootEnabled") {
+        AutoLoot_SetEnabled(WebUI_ToBool(value))
+        return
+    }
 
     if (action = "requestState") {
         WebUI_SendState()
@@ -859,15 +884,16 @@ WebUI_HandleCommand(message) {
         return
     }
 
-    if (action = "setAppMode") {
-        if (MacroRunning) {
-            WebUI_SendError("Release the trigger before changing mode.")
-            return
+    if (action = "setTooltipsEnabled") {
+        TooltipsEnabled := WebUI_ToBool(value)
+        IniWrite, % (TooltipsEnabled ? 1 : 0), %ConfigFile%, Settings, TooltipsEnabled
+        if (!TooltipsEnabled) {
+            SetTimer, HideTooltip, Off
+            ToolTip
         }
-        SetAppMode(value)
+        WebUI_SendState()
         return
     }
-
     if (action = "setSoundsEnabled") {
         desired := WebUI_ToBool(value)
         if (desired != SoundsEnabled)
@@ -877,22 +903,23 @@ WebUI_HandleCommand(message) {
         return
     }
 
-    if (action = "setSkipStopMode") {
-        if (value != "Release" && value != "AnyKey") {
-            WebUI_SendError("Invalid skip-dialog behavior.")
-            return
-        }
-        if (SkipStopMode != value) {
-            SkipStopMode := value
-            SaveRuntimeSettings()
-            }
-        WebUI_SendState()
-        return
-    }
-
     if (action = "importMacro") {
         characterName := message.HasKey("character") ? message.character : ""
         MacroCatalog_Import(characterName)
+        return
+    }
+
+    if (action = "importMacroFiles") {
+        characterName := message.HasKey("character") ? message.character : ""
+        fileCount := message.HasKey("fileCount") ? message.fileCount : ""
+        if (!RegExMatch(fileCount, "^\d{1,2}$") || fileCount < 1 || fileCount > 20) {
+            WebUI_SendError("Drop between 1 and 20 .ahk files at a time.")
+            return
+        }
+        paths := []
+        Loop, %fileCount%
+            paths.Push(message.HasKey("sourcePath" . A_Index) ? message["sourcePath" . A_Index] : "")
+        MacroCatalog_QueueImports(characterName, paths)
         return
     }
 
@@ -1026,6 +1053,11 @@ WebUI_HandleCommand(message) {
         return
     }
 
+    if (action = "setAutoShutdownEnabled") {
+        AutoShutdown_SetEnabled(WebUI_ToBool(value))
+        return
+    }
+
     if (action = "setAutoLaunchEnabled") {
         AutoLaunchEnabled := (AutoLaunchExePath != "" && FileExist(AutoLaunchExePath)) ? WebUI_ToBool(value) : false
         IniWrite, % (AutoLaunchEnabled ? 1 : 0), %ConfigFile%, Settings, AutoLaunchEnabled
@@ -1079,12 +1111,14 @@ WebUI_SetHotkey(target, newKey) {
         success := SetComboToggleHotkey(newKey, true)
     else if (target = "CharacterToggle")
         success := SetCharacterToggleHotkey(newKey, true)
-    else if (target = "ModeToggle")
-        success := SetModeToggleHotkey(newKey, true)
+    else if (target = "AutoDialogue")
+        success := SetAutoDialogueHotkey(newKey, true)
     else if (target = "Interface")
         success := SetInterfaceHotkey(newKey, true)
     else if (target = "Recorder")
         success := SetRecorderHotkey(newKey, true)
+    else if (target = "AutoLoot")
+        success := SetAutoLootHotkey(newKey, true)
 
     if (!success) {
         WebUI_SendError("AutoHotkey could not register that key.")
@@ -1110,10 +1144,11 @@ WebUI_SendState() {
 
     messageResult := false
     if (WebUIHwnd && DllCall("IsWindow", "Ptr", WebUIHwnd)) {
-        global SoundsEnabled, MacroRunning, AppMode, SkipStopMode, HotkeyScope
+        global SoundsEnabled, MacroRunning, AppMode, HotkeyScope
         global CurrentCharacter, CurrentMacro
-        global TriggerKey, ComboToggleKey, CharacterToggleKey, ModeToggleKey, InterfaceKey, RecorderHotkey
-        global AutoLaunchExePath, AutoLaunchEnabled, AppVersion, PendingMacroImport
+        global TriggerKey, ComboToggleKey, CharacterToggleKey, AutoDialogueKey, InterfaceKey, RecorderHotkey, AutoLootKey
+        global AutoShutdownEnabled, AutoLaunchExePath, AutoLaunchEnabled, AppVersion, PendingMacroImport
+        global AutoDialogueEnabled, AutoLootEnabled, AutoLootEpoch
 
         importConflictRequestId := ""
         importConflictName := ""
@@ -1131,10 +1166,10 @@ WebUI_SendState() {
         }
 
         payload := "type=state"
+            . "`ntooltipsEnabled=" . (TooltipsEnabled ? 1 : 0)
             . "`nsoundsEnabled=" . (SoundsEnabled ? 1 : 0)
             . "`nmacroRunning=" . (MacroRunning ? 1 : 0)
             . "`nappMode=" . AppMode
-            . "`nskipStopMode=" . SkipStopMode
             . "`nhotkeyScope=" . HotkeyScope
             . "`ncharacter=" . CurrentCharacter
             . "`ncombo=" . CurrentMacro
@@ -1143,11 +1178,17 @@ WebUI_SendState() {
             . "`ntriggerKey=" . TriggerKey
             . "`ncomboToggleKey=" . ComboToggleKey
             . "`ncharacterToggleKey=" . CharacterToggleKey
-            . "`nmodeToggleKey=" . ModeToggleKey
+            . "`nautoDialogueKey=" . AutoDialogueKey
             . "`ninterfaceKey=" . InterfaceKey
             . "`nrecorderHotkey=" . RecorderHotkey
+            . "`nautoLootKey=" . AutoLootKey
+            . "`nautoLootEnabled=" . (AutoLootEnabled ? 1 : 0)
+            . "`nautoDialogueEnabled=" . (AutoDialogueEnabled ? 1 : 0)
+            . "`nautoLootEpoch=" . AutoLootEpoch
+            . "`nautoLootReceiver=" . A_ScriptHwnd
             . "`nautoLaunchPath=" . AutoLaunchExePath
             . "`nautoLaunchEnabled=" . (AutoLaunchEnabled ? 1 : 0)
+            . "`nautoShutdownEnabled=" . (AutoShutdownEnabled ? 1 : 0)
             . "`nimportConflictRequestId=" . importConflictRequestId
             . "`nimportConflictName=" . importConflictName
             . "`nimportConflictCharacter=" . importConflictCharacter
@@ -2245,11 +2286,25 @@ MacroCatalog_FindAutoExecuteReturn(lines, hotkeyIndex) {
 }
 
 MacroCatalog_WriteAtomicText(targetPath, text) {
-    tempPath := targetPath . ".tmp." . A_TickCount
-    FileDelete, %tempPath%
-    FileAppend, %text%, %tempPath%, UTF-8-RAW
-    if (ErrorLevel) {
-        FileDelete, %tempPath%
+    static writeSequence := 0
+    writeSequence += 1
+    tempPath := targetPath . ".tmp." . DllCall("GetCurrentProcessId", "UInt")
+        . "." . A_TickCount . "." . writeSequence
+
+    ; Dropped imports run inside try. FileDelete on a new, missing temporary
+    ; path throws there instead of merely setting ErrorLevel. Guard cleanup,
+    ; and catch I/O failures locally so callers still receive a boolean.
+    if (!MacroCatalog_DeleteTemporaryFile(tempPath))
+        return false
+
+    try {
+        FileAppend, %text%, %tempPath%, UTF-8-RAW
+        writeFailed := ErrorLevel
+    } catch e {
+        writeFailed := true
+    }
+    if (writeFailed) {
+        MacroCatalog_DeleteTemporaryFile(tempPath)
         return false
     }
 
@@ -2258,14 +2313,30 @@ MacroCatalog_WriteAtomicText(targetPath, text) {
     ; a permanent reorder failure for a transient sharing violation.
     Loop, 5
     {
-        FileMove, %tempPath%, %targetPath%, 1
-        if (!ErrorLevel)
+        try {
+            FileMove, %tempPath%, %targetPath%, 1
+            moveFailed := ErrorLevel
+        } catch e {
+            moveFailed := true
+        }
+        if (!moveFailed)
             return true
         Sleep, 40
     }
 
-    FileDelete, %tempPath%
+    MacroCatalog_DeleteTemporaryFile(tempPath)
     return false
+}
+
+MacroCatalog_DeleteTemporaryFile(tempPath) {
+    if (!FileExist(tempPath))
+        return true
+    try {
+        FileDelete, %tempPath%
+        return !ErrorLevel
+    } catch e {
+        return false
+    }
 }
 
 MacroCatalog_RewriteImportedStateCalls(line, shimName) {
@@ -2545,8 +2616,7 @@ MacroCatalog_LoadCharacterLibrary() {
             continue
         if (!FileExist(AssetsDir . "\portraits\" . imageName))
             continue
-        if (iconName != "" && !FileExist(AssetsDir . "\icons\" . iconName))
-            continue
+        ; A configured icon may be supplied later; missing icons use the default.
         if (CharacterLibrary.HasKey(characterName))
             continue
 
@@ -2747,10 +2817,13 @@ MacroCatalog_NormalizeTag(tagName) {
     if (normalized = "")
         return ""
 
+    if (!WebUI_IsSafeProtocolValue(normalized, 128) || RegExMatch(normalized, "[\x7F-\x9F=|]"))
+        return "__INVALID_TAG__"
+
     normalized := StrReplace(normalized, ";", "`n")
-    normalized := StrReplace(normalized, "|", "`n")
     normalized := StrReplace(normalized, ",", "`n")
-    fpsTag := ""
+    tags := []
+    seen := {}
     hasTestingTag := false
 
     Loop, Parse, normalized, `n, `r
@@ -2759,27 +2832,29 @@ MacroCatalog_NormalizeTag(tagName) {
         if (token = "")
             continue
 
-        StringUpper, token, token
         token := RegExReplace(token, "\s+", " ")
+        StringLower, identity, token
 
-        if (token = "TESTING") {
+        if (identity = "testing") {
             hasTestingTag := true
             continue
         }
 
-        if (token = "60 FPS" || token = "120 FPS" || token = "240 FPS") {
-            if (fpsTag != "" && fpsTag != token)
-                return "__INVALID_TAG__"
-            fpsTag := token
-            continue
+        if RegExMatch(token, "i)^\d+ FPS$")
+            token := SubStr(token, 1, StrLen(token) - 3) . "FPS"
+        if (!seen.HasKey(identity)) {
+            seen[identity] := true
+            tags.Push(token)
         }
-
-        return "__INVALID_TAG__"
     }
 
-    result := fpsTag
+    result := ""
+    for index, tag in tags
+        result .= (result = "" ? "" : ", ") . tag
     if (hasTestingTag)
         result .= (result = "" ? "" : ", ") . "TESTING"
+    if (StrLen(result) > 128)
+        return "__INVALID_TAG__"
     return result
 }
 
@@ -3154,8 +3229,55 @@ MacroCatalog_ReplaceImported(existingCombo, sourcePath, characterName, comboName
     return true
 }
 
-MacroCatalog_Import(characterName) {
-    global MacroRunning, PendingMacroImport
+MacroCatalog_QueueImports(characterName, paths) {
+    global MacroImportQueue
+    if (!IsObject(paths) || paths.Length() < 1 || paths.Length() + MacroImportQueue.Length() > 20
+        || !MacroCatalog_IsSafeField(characterName, 50) || !MacroCatalog_CharacterExists(characterName)) {
+        WebUI_SendError("Drop up to 20 valid .ahk files for an existing character.")
+        return false
+    }
+    for index, sourcePath in paths {
+        SplitPath, sourcePath, , , extension
+        if (!WebUI_IsSafeProtocolValue(sourcePath, 2048) || !FileExist(sourcePath)
+            || InStr(FileExist(sourcePath), "D") || extension != "ahk") {
+            WebUI_SendError("The dropped .ahk files are no longer available.")
+            return false
+        }
+    }
+    for index, sourcePath in paths
+        MacroImportQueue.Push({characterName: characterName, sourcePath: sourcePath})
+    SetTimer, MacroCatalogImportQueueTick, 100, -20
+    return true
+}
+
+MacroCatalog_ProcessImportQueue() {
+    global MacroImportQueue, MacroImportProcessing, MacroRunning, PendingMacroImport
+    if (MacroImportProcessing || MacroRunning || IsObject(PendingMacroImport))
+        return
+    if (!MacroImportQueue.Length()) {
+        SetTimer, MacroCatalogImportQueueTick, Off
+        return
+    }
+    MacroImportProcessing := true
+    request := MacroImportQueue.RemoveAt(1)
+    try {
+        MacroCatalog_Import(request.characterName, request.sourcePath)
+    } catch e {
+        SplitPath, % request.sourcePath, sourceName
+        WebUI_SendError("Unable to import " . sourceName
+            . ". Check that the file and macro folder are accessible, then try again.")
+    } finally {
+        MacroImportProcessing := false
+    }
+}
+
+MacroCatalog_Import(characterName, sourcePath := "") {
+    global MacroRunning, PendingMacroImport, MacroImportQueue, MacroImportProcessing
+
+    if (sourcePath = "" && (MacroImportQueue.Length() || MacroImportProcessing)) {
+        WebUI_SendError("Wait for the dropped files to finish importing first.")
+        return false
+    }
 
     if (MacroRunning) {
         WebUI_SendError("Release the trigger before importing a macro.")
@@ -3180,9 +3302,16 @@ MacroCatalog_Import(characterName) {
         return false
     }
 
-    FileSelectFile, sourcePath, 3,, Import AutoHotkey macro, AutoHotkey scripts (*.ahk)
-    if (ErrorLevel || sourcePath = "")
+    if (sourcePath = "") {
+        FileSelectFile, sourcePath, 3,, Import AutoHotkey macro, AutoHotkey scripts (*.ahk)
+        if (ErrorLevel || sourcePath = "")
+            return false
+    }
+    SplitPath, sourcePath, , , extension
+    if (!FileExist(sourcePath) || InStr(FileExist(sourcePath), "D") || extension != "ahk") {
+        WebUI_SendError("The selected .ahk file is no longer available.")
         return false
+    }
 
     ; Read explicit comment metadata when present. Plain AHK files require no
     ; import form: their display name is derived from the filename instead.
@@ -3761,12 +3890,13 @@ MacroCatalog_ToJson() {
             json .= "{" . q . "value" . q . ":" . q . MacroCatalog_JsonEscape(combo.id) . q
             json .= "," . q . "label" . q . ":" . q . MacroCatalog_JsonEscape(combo.name) . q
             json .= "," . q . "tooltip" . q . ":" . q . MacroCatalog_JsonEscape(combo.tooltip) . q
+            json .= "," . q . "tags" . q . ":" . q . MacroCatalog_JsonEscape(combo.tag) . q
             json .= "," . q . "builtIn" . q . ":" . (combo.builtIn ? "true" : "false")
             if (combo.macroTrigger != "")
                 json .= "," . q . "macroTrigger" . q . ":" . q . MacroCatalog_JsonEscape(combo.macroTrigger) . q
-            if InStr("," . combo.tag . ",", "TESTING")
+            if RegExMatch(combo.tag, "i)(?:^|,\s*)TESTING(?:\s*,|$)")
                 json .= "," . q . "testing" . q . ":true"
-            if RegExMatch(combo.tag, "i)(60|120|240) FPS", fpsMatch)
+            if RegExMatch(combo.tag, "i)(?:^|,\s*)(\d+) FPS(?:\s*,|$)", fpsMatch)
                 json .= "," . q . "fps" . q . ":" . q . fpsMatch1 . " FPS" . q
             json .= "}"
         }
@@ -3777,7 +3907,7 @@ MacroCatalog_ToJson() {
 }
 
 IsApplicationHotkeyKey(keyName) {
-    global TriggerKey, ComboToggleKey, CharacterToggleKey, ModeToggleKey, InterfaceKey, RecorderHotkey
+    global TriggerKey, ComboToggleKey, CharacterToggleKey, AutoDialogueKey, InterfaceKey, RecorderHotkey, AutoLootKey
 
     normalized := NormalizeHotkeyName(keyName)
     if (normalized = "")
@@ -3785,9 +3915,10 @@ IsApplicationHotkeyKey(keyName) {
     return normalized = NormalizeHotkeyName(TriggerKey)
         || normalized = NormalizeHotkeyName(ComboToggleKey)
         || normalized = NormalizeHotkeyName(CharacterToggleKey)
-        || normalized = NormalizeHotkeyName(ModeToggleKey)
+        || normalized = NormalizeHotkeyName(AutoDialogueKey)
         || normalized = NormalizeHotkeyName(InterfaceKey)
         || normalized = NormalizeHotkeyName(RecorderHotkey)
+        || normalized = NormalizeHotkeyName(AutoLootKey)
 }
 
 MacroSpecificTrigger_KeyInUse(keyName, excludedComboId := "") {
@@ -3867,7 +3998,7 @@ RunSelectedMacroProcess() {
 }
 
 RunMacroProcessById(comboId, triggerKey) {
-    global ActiveMacroPid, StopRequested
+    global ActiveMacroPid
 
     combo := MacroCatalog_GetCombo(comboId)
     if (!IsObject(combo)) {
@@ -3892,20 +4023,39 @@ RunMacroProcessById(comboId, triggerKey) {
     }
 
     ActiveMacroPid := childPid
-    Loop {
-        Process, Exist, %childPid%
-        if (ErrorLevel != childPid)
-            break
-
-        if (StopRequested || !GetKeyState(triggerKey, "P") || !IsConfiguredGameWindowActive()) {
-            Process, Close, %childPid%
-            break
-        }
-        Sleep, 10
-    }
-
-    ActiveMacroPid := 0
+    MonitorMacroChild(childPid, triggerKey)
     return true
+}
+
+MonitorMacroChild(childPid, triggerKey) {
+    global ActiveMacroPid, StopRequested
+
+    ; A zero-time wait checks only the launched process. Keep AHK Sleep
+    ; interruptible so the trigger-up hotkey can still cancel immediately.
+    handle := DllCall("OpenProcess", "UInt", 0x100000, "Int", false, "UInt", childPid, "Ptr") ; SYNCHRONIZE
+    try {
+        while (ActiveMacroPid = childPid) {
+            status := handle ? DllCall("WaitForSingleObject", "Ptr", handle, "UInt", 0, "UInt") : -1
+            if (status = 0)
+                break
+            if (status != 0x102) { ; Fall back if the handle or wait is unavailable.
+                Process, Exist, %childPid%
+                if (ErrorLevel != childPid)
+                    break
+            }
+            if (StopRequested || !GetKeyState(triggerKey, "P") || !IsConfiguredGameWindowActive()) {
+                if (ActiveMacroPid = childPid)
+                    Process, Close, %childPid%
+                break
+            }
+            Sleep, 10
+        }
+    } finally {
+        if (handle)
+            DllCall("CloseHandle", "Ptr", handle)
+        if (ActiveMacroPid = childPid)
+            ActiveMacroPid := 0
+    }
 }
 
 StopActiveMacroProcess() {
@@ -3949,19 +4099,24 @@ MacroPreview_Start(previewId) {
 MacroPreview_Stop(notify := true) {
     global MacroPreviewPath, MacroPreviewExecuting
 
-    if (MacroPreviewExecuting)
+    ; An idle/armed preview owns no pressed inputs. Editor startup and close
+    ; both call this function; unconditional ReleaseAll injected RButton-up
+    ; into whatever window was under the cursor and could open its menu.
+    wasExecuting := MacroPreviewExecuting
+    if (wasExecuting)
         StopActiveMacroProcess()
     MacroPreviewExecuting := false
     if (MacroPreviewPath != "")
         FileDelete, %MacroPreviewPath%
     MacroPreviewPath := ""
-    ReleaseAll()
+    if (wasExecuting)
+        ReleaseAll()
     if (notify)
         WebUI_SendMessage("type=macroPreviewState`nrunning=0")
 }
 
 RunMacroPreviewProcess(triggerKey) {
-    global MacroPreviewPath, MacroPreviewExecuting, ActiveMacroPid, StopRequested
+    global MacroPreviewPath, MacroPreviewExecuting, ActiveMacroPid
 
     previewPath := MacroPreviewPath
     if (previewPath = "" || !FileExist(previewPath)) {
@@ -3988,19 +4143,7 @@ RunMacroPreviewProcess(triggerKey) {
 
     ActiveMacroPid := childPid
     MacroPreviewExecuting := true
-    Loop {
-        Process, Exist, %childPid%
-        if (ErrorLevel != childPid)
-            break
-
-        if (StopRequested || !GetKeyState(triggerKey, "P") || !IsConfiguredGameWindowActive()) {
-            Process, Close, %childPid%
-            break
-        }
-        Sleep, 10
-    }
-
-    ActiveMacroPid := 0
+    MonitorMacroChild(childPid, triggerKey)
     MacroPreviewExecuting := false
     return true
 }
@@ -4051,18 +4194,26 @@ ResolveProjectPaths() {
 
 LoadRuntimeSettings() {
     global ConfigFile, CurrentCharacter, CurrentMacro
-    global AppMode, SkipStopMode, SoundsEnabled, AutoLaunchExePath, AutoLaunchEnabled, HotkeyScope
+    global AppMode, SoundsEnabled, AutoShutdownEnabled, AutoLaunchExePath, AutoLaunchEnabled, HotkeyScope
     global CharacterOrder
 
     defaultCharacter := CharacterOrder.Length() ? CharacterOrder[1] : ""
     IniRead, SavedCharacter, %ConfigFile%, State, Character, %defaultCharacter%
     IniRead, SavedCombo, %ConfigFile%, State, Combo,
-    IniRead, SavedAppMode, %ConfigFile%, State, AppMode, CharacterCombos
-    IniRead, SavedSkipStopMode, %ConfigFile%, Settings, SkipStopMode, Release
+    IniRead, savedTooltips, %ConfigFile%, Settings, TooltipsEnabled, 1
+    TooltipsEnabled := (savedTooltips = 1)
     IniRead, SavedSounds, %ConfigFile%, Settings, SoundsEnabled, 1
     IniRead, SavedHotkeyScope, %ConfigFile%, Settings, HotkeyScope, GameOnly
     IniRead, SavedAutoLaunchExe, %ConfigFile%, Settings, AutoLaunchExe,
     IniRead, SavedAutoLaunchEnabled, %ConfigFile%, Settings, AutoLaunchEnabled, 0
+    IniRead, savedAutoShutdown, %ConfigFile%, Settings, AutoShutdownEnabled, 1
+    IniRead, shutdownDefaultVersion, %ConfigFile%, Settings, AutoShutdownDefaultVersion, 0
+    if (shutdownDefaultVersion != 1) {
+        savedAutoShutdown := 1
+        IniWrite, 1, %ConfigFile%, Settings, AutoShutdownEnabled
+        IniWrite, 1, %ConfigFile%, Settings, AutoShutdownDefaultVersion
+    }
+    AutoShutdownEnabled := (savedAutoShutdown = 1)
     ; Reset the old implicit ON default once; later explicit choices persist.
     IniRead, AutoLaunchOptInVersion, %ConfigFile%, Settings, AutoLaunchOptInVersion, 0
     if (AutoLaunchOptInVersion != 1) {
@@ -4089,17 +4240,12 @@ LoadRuntimeSettings() {
             SavedCombo := GetDefaultComboForCharacter(SavedCharacter)
     }
 
-    if (SavedAppMode != "CharacterCombos" && SavedAppMode != "SkipDialogs")
-        SavedAppMode := "CharacterCombos"
-    if (SavedSkipStopMode != "Release" && SavedSkipStopMode != "AnyKey")
-        SavedSkipStopMode := "Release"
     if (SavedHotkeyScope != "GameOnly" && SavedHotkeyScope != "Everywhere")
         SavedHotkeyScope := "GameOnly"
 
     CurrentCharacter := SavedCharacter
     CurrentMacro := SavedCombo
-    AppMode := SavedAppMode
-    SkipStopMode := SavedSkipStopMode
+    AppMode := "CharacterCombos"
     SoundsEnabled := (SavedSounds = 1 || SavedSounds = "true" || SavedSounds = "ON")
     HotkeyScope := SavedHotkeyScope
     AutoLaunchExePath := (SavedAutoLaunchExe = "ERROR") ? "" : SavedAutoLaunchExe
@@ -4110,7 +4256,7 @@ LoadRuntimeSettings() {
 
 SaveRuntimeSettings() {
     global ConfigFile, CurrentCharacter, CurrentMacro
-    global AppMode, SkipStopMode, SoundsEnabled, AutoLaunchExePath, AutoLaunchEnabled, HotkeyScope
+    global AppMode, SoundsEnabled, AutoShutdownEnabled, AutoLaunchExePath, AutoLaunchEnabled, HotkeyScope
 
     soundsValue := SoundsEnabled ? 1 : 0
 
@@ -4119,10 +4265,10 @@ SaveRuntimeSettings() {
     if (CurrentCharacter != "" && CurrentMacro != "")
         IniWrite, %CurrentMacro%, %ConfigFile%, LastCombo, %CurrentCharacter%
     IniWrite, %AppMode%, %ConfigFile%, State, AppMode
-    IniWrite, %SkipStopMode%, %ConfigFile%, Settings, SkipStopMode
     IniWrite, %soundsValue%, %ConfigFile%, Settings, SoundsEnabled
     IniWrite, %HotkeyScope%, %ConfigFile%, Settings, HotkeyScope
     IniWrite, %AutoLaunchExePath%, %ConfigFile%, Settings, AutoLaunchExe
+    IniWrite, % (AutoShutdownEnabled ? 1 : 0), %ConfigFile%, Settings, AutoShutdownEnabled
     IniWrite, % (AutoLaunchEnabled ? 1 : 0), %ConfigFile%, Settings, AutoLaunchEnabled
 }
 
@@ -4163,10 +4309,10 @@ IsManagedHotkeyScopeActive() {
 }
 
 RefreshManagedHotkeyScope() {
-    global TriggerKey, ComboToggleKey, CharacterToggleKey, ModeToggleKey, InterfaceKey, RecorderHotkey
+    global TriggerKey, ComboToggleKey, CharacterToggleKey, AutoDialogueKey, InterfaceKey, RecorderHotkey, AutoLootKey
     global ManagedHotkeyWindowSelector
 
-    if (TriggerKey = "" || ComboToggleKey = "" || CharacterToggleKey = "" || ModeToggleKey = "" || InterfaceKey = "" || RecorderHotkey = "") {
+    if (TriggerKey = "" || ComboToggleKey = "" || CharacterToggleKey = "" || AutoDialogueKey = "" || InterfaceKey = "" || RecorderHotkey = "" || AutoLootKey = "") {
         ManagedHotkeyWindowSelector := GetManagedHotkeyWindowSelector()
         return true
     }
@@ -4175,9 +4321,9 @@ RefreshManagedHotkeyScope() {
     keys := {Trigger: TriggerKey
         , ComboToggle: ComboToggleKey
         , CharacterToggle: CharacterToggleKey
-        , ModeToggle: ModeToggleKey
+        , AutoDialogue: AutoDialogueKey
         , Interface: InterfaceKey
-        , Recorder: RecorderHotkey}
+        , Recorder: RecorderHotkey, AutoLoot: AutoLootKey}
     success := ApplyHotkeyConfiguration(keys, false, true)
     if (success)
         RefreshMacroSpecificHotkeys()
@@ -4440,12 +4586,7 @@ GetCharacterIconPath(characterName := "") {
 
 
 SetTrayIconByCharacter() {
-    global AppMode
-
-    if (AppMode = "SkipDialogs")
-        iconPath := GetSkipIconPath()
-    else
-        iconPath := GetCharacterIconPath()
+    iconPath := GetCharacterIconPath()
 
     if FileExist(iconPath) {
         Menu, Tray, Icon, %iconPath%
@@ -4462,11 +4603,25 @@ LoadHotkeySettings() {
     IniRead, savedTrigger, %ConfigFile%, Settings, TriggerKey, XButton2
     IniRead, savedComboToggle, %ConfigFile%, Settings, ComboToggleKey, F10
     IniRead, savedCharacterToggle, %ConfigFile%, Settings, CharacterToggleKey, F9
-    IniRead, savedModeToggle, %ConfigFile%, Settings, ModeToggleKey, F8
+    IniRead, savedAutoDialogue, %ConfigFile%, Settings, AutoDialogueKey, ERROR
     IniRead, savedInterface, %ConfigFile%, Settings, InterfaceKey, F11
     IniRead, savedRecorder, %ConfigFile%, Settings, RecorderHotkey, F7
+    IniRead, savedAutoLoot, %ConfigFile%, Settings, AutoLootKey, ERROR
+    if (savedAutoDialogue = "ERROR") {
+        occupied := {}
+        for index, existing in [savedTrigger, savedComboToggle, savedCharacterToggle, savedInterface, savedRecorder, savedAutoLoot]
+            occupied[NormalizeHotkeyName(existing)] := true
+        savedAutoDialogue := FindAvailableFallbackHotkey("F8", occupied)
+    }
+    if (savedAutoLoot = "ERROR") {
+        ; Add the new role without resetting an existing user's F6 assignment.
+        occupied := {}
+        for index, existing in [savedTrigger, savedComboToggle, savedCharacterToggle, savedAutoDialogue, savedInterface, savedRecorder]
+            occupied[NormalizeHotkeyName(existing)] := true
+        savedAutoLoot := FindAvailableFallbackHotkey("F6", occupied)
+    }
 
-    resolved := ResolveHotkeyConfiguration(savedTrigger, savedComboToggle, savedCharacterToggle, savedModeToggle, savedInterface, savedRecorder)
+    resolved := ResolveHotkeyConfiguration(savedTrigger, savedComboToggle, savedCharacterToggle, savedAutoDialogue, savedInterface, savedRecorder, savedAutoLoot)
 
     if (!ApplyHotkeyConfiguration(resolved, true, false)) {
         defaults := GetDefaultHotkeyConfiguration()
@@ -4478,16 +4633,12 @@ LoadHotkeySettings() {
 }
 
 SetupTrayMenu() {
-    global CharacterToggleKey, ModeToggleKey, CurrentCharacter, AppMode, HotkeyScope
+    global CharacterToggleKey, AutoDialogueKey, CurrentCharacter, AppMode, HotkeyScope
     global CharacterCatalog, CharacterOrder
 
     Menu, Tray, NoStandard
     Menu, Tray, DeleteAll
 
-    Menu, AppModeMenu, Add, __init__, SelectAppModeCharacterCombos
-    Menu, AppModeMenu, DeleteAll
-    Menu, AppModeMenu, Add, Character combos, SelectAppModeCharacterCombos
-    Menu, AppModeMenu, Add, Skip dialogs, SelectAppModeSkipDialogs
 
     Menu, ModeMenu, Add, __init__, SelectDynamicCombo
     Menu, ModeMenu, DeleteAll
@@ -4504,14 +4655,13 @@ SetupTrayMenu() {
         Menu, CharacterMenu, Add, %characterName%, SelectDynamicCharacter
 
     scopeLabel := (HotkeyScope = "Everywhere") ? "Everywhere" : "Game only"
-    statusLabel := "Mode: " . GetAppModeDisplay() . " | " . scopeLabel
+    statusLabel := "Character combos | " . scopeLabel
     Menu, Tray, Add, %statusLabel%, TrayNoOp
     Menu, Tray, Disable, %statusLabel%
     Menu, Tray, Add
     Menu, Tray, Add, Settings, ShowSettingsGui
     Menu, Tray, Default, Settings
     Menu, Tray, Click, 1
-    Menu, Tray, Add, Select Mode`t%ModeToggleKey%, :AppModeMenu
     Menu, Tray, Add, Select Character`t%CharacterToggleKey%, :CharacterMenu
     Menu, Tray, Add, Select Combo, :ModeMenu
     Menu, Tray, Add
@@ -4559,36 +4709,6 @@ SetCharacter(characterName, showShortcutFeedback := false) {
 }
 
 
-
-GetAppModeDisplay() {
-    global AppMode
-    if (AppMode = "SkipDialogs")
-        return "Skip dialogs"
-    return "Character combos"
-}
-
-SetAppMode(modeName, showShortcutFeedback := false) {
-    global AppMode, MacroRunning
-
-    if (MacroRunning) {
-        if (showShortcutFeedback)
-            ShowShortcutTooltip("Release the trigger before changing mode", 1200)
-        return
-    }
-
-    if (modeName != "CharacterCombos" && modeName != "SkipDialogs")
-        return
-
-    AppMode := modeName
-    SaveRuntimeSettings()
-    SetupTrayMenu()
-    SetTrayIconByCharacter()
-    UpdateTrayText()
-    PlayFeedbackSound("character")
-    WebUI_SendState()
-    if (showShortcutFeedback)
-        ShowShortcutTooltip("Mode: " . GetAppModeDisplay(), 1100)
-}
 
 SetMode(modeName, showShortcutFeedback := false) {
     global CurrentMacro, CurrentCharacter, MacroRunning
@@ -4769,21 +4889,21 @@ SetCharacterToggleHotkey(newKey, save := true, validatePeers := true) {
     return true
 }
 
-SetModeToggleHotkey(newKey, save := true, validatePeers := true) {
-    global ModeToggleKey, ModeToggleHotkey, ConfigFile
+SetAutoDialogueHotkey(newKey, save := true, validatePeers := true) {
+    global AutoDialogueKey, AutoDialogueHotkey, ConfigFile
 
     newKey := Trim(newKey)
     if (validatePeers) {
-        if (!IsAllowedKeyForTarget(newKey, "ModeToggle"))
+        if (!IsAllowedKeyForTarget(newKey, "AutoDialogue"))
             return false
     } else if (!IsAllowedBasicHotkey(newKey)) {
         return false
     }
 
-    oldHk := ModeToggleHotkey
-    oldKey := ModeToggleKey
+    oldHk := AutoDialogueHotkey
+    oldKey := AutoDialogueKey
 
-    UseManagedHotkeyContext()
+    ClearManagedHotkeyContext()
 
     if (oldHk != "")
         Hotkey, %oldHk%, Off
@@ -4791,23 +4911,23 @@ SetModeToggleHotkey(newKey, save := true, validatePeers := true) {
     newHk := "$*" . newKey
 
     try {
-        Hotkey, %newHk%, ToggleAppMode, On
+        Hotkey, %newHk%, ToggleAutoDialogue, On
     } catch e {
         if (oldHk != "")
-            Hotkey, %oldHk%, ToggleAppMode, On
-        ModeToggleKey := oldKey
-        ModeToggleHotkey := oldHk
+            Hotkey, %oldHk%, ToggleAutoDialogue, On
+        AutoDialogueKey := oldKey
+        AutoDialogueHotkey := oldHk
         ClearManagedHotkeyContext()
         return false
     }
 
     ClearManagedHotkeyContext()
 
-    ModeToggleKey := newKey
-    ModeToggleHotkey := newHk
+    AutoDialogueKey := newKey
+    AutoDialogueHotkey := newHk
 
     if (save)
-        IniWrite, %ModeToggleKey%, %ConfigFile%, Settings, ModeToggleKey
+        IniWrite, %AutoDialogueKey%, %ConfigFile%, Settings, AutoDialogueKey
 
     return true
 }
@@ -4850,6 +4970,44 @@ SetInterfaceHotkey(newKey, save := true, validatePeers := true) {
     return true
 }
 
+SetAutoLootHotkey(newKey, save := true, validatePeers := true) {
+    global AutoLootKey, AutoLootHotkey, ConfigFile
+
+    newKey := Trim(newKey)
+    if (validatePeers) {
+        if (!IsAllowedKeyForTarget(newKey, "AutoLoot"))
+            return false
+    } else if (!IsAllowedBasicHotkey(newKey)) {
+        return false
+    }
+
+    oldHk := AutoLootHotkey
+    oldKey := AutoLootKey
+
+    ; The toggle stays global so it can always switch pickup off.
+    ; The C# AutoLootService independently restricts all input to Genshin.
+    ClearManagedHotkeyContext()
+    if (oldHk != "")
+        Hotkey, %oldHk%, Off
+
+    newHk := "$*" . newKey
+    try {
+        Hotkey, %newHk%, ToggleAutoLoot, On
+    } catch e {
+        if (oldHk != "")
+            Hotkey, %oldHk%, ToggleAutoLoot, On
+        AutoLootKey := oldKey
+        AutoLootHotkey := oldHk
+        return false
+    }
+
+    AutoLootKey := newKey
+    AutoLootHotkey := newHk
+    if (save)
+        IniWrite, %AutoLootKey%, %ConfigFile%, Settings, AutoLootKey
+    return true
+}
+
 SetRecorderHotkey(newKey, save := true, validatePeers := true) {
     global RecorderHotkey, ConfigFile
 
@@ -4868,7 +5026,7 @@ SetRecorderHotkey(newKey, save := true, validatePeers := true) {
 }
 
 GetDefaultHotkeyConfiguration() {
-    return {Trigger: "XButton2", ComboToggle: "F10", CharacterToggle: "F9", ModeToggle: "F8", Interface: "F11", Recorder: "F7"}
+    return {Trigger: "XButton2", ComboToggle: "F10", CharacterToggle: "F9", AutoDialogue: "F8", Interface: "F11", Recorder: "F7", AutoLoot: "F6"}
 }
 
 NormalizeHotkeyName(keyName) {
@@ -4894,9 +5052,9 @@ IsAllowedBasicHotkey(keyName) {
 }
 
 IsAllowedKeyForTarget(keyName, target) {
-    global TriggerKey, ComboToggleKey, CharacterToggleKey, ModeToggleKey, InterfaceKey, RecorderHotkey
+    global TriggerKey, ComboToggleKey, CharacterToggleKey, AutoDialogueKey, InterfaceKey, RecorderHotkey, AutoLootKey
 
-    if (target != "Trigger" && target != "ComboToggle" && target != "CharacterToggle" && target != "ModeToggle" && target != "Interface" && target != "Recorder")
+    if (target != "Trigger" && target != "ComboToggle" && target != "CharacterToggle" && target != "AutoDialogue" && target != "Interface" && target != "Recorder" && target != "AutoLoot")
         return false
 
     if (!IsAllowedBasicHotkey(keyName))
@@ -4906,9 +5064,10 @@ IsAllowedKeyForTarget(keyName, target) {
     lowerTrigger := NormalizeHotkeyName(TriggerKey)
     lowerCombo := NormalizeHotkeyName(ComboToggleKey)
     lowerCharacter := NormalizeHotkeyName(CharacterToggleKey)
-    lowerMode := NormalizeHotkeyName(ModeToggleKey)
+    lowerDialogue := NormalizeHotkeyName(AutoDialogueKey)
     lowerInterface := NormalizeHotkeyName(InterfaceKey)
     lowerRecorder := NormalizeHotkeyName(RecorderHotkey)
+    lowerAutoLoot := NormalizeHotkeyName(AutoLootKey)
 
     if (target != "Trigger" && lowerKey = lowerTrigger)
         return false
@@ -4916,11 +5075,13 @@ IsAllowedKeyForTarget(keyName, target) {
         return false
     if (target != "CharacterToggle" && lowerKey = lowerCharacter)
         return false
-    if (target != "ModeToggle" && lowerKey = lowerMode)
+    if (target != "AutoDialogue" && lowerKey = lowerDialogue)
         return false
     if (target != "Interface" && lowerKey = lowerInterface)
         return false
     if (target != "Recorder" && lowerKey = lowerRecorder)
+        return false
+    if (target != "AutoLoot" && lowerKey = lowerAutoLoot)
         return false
 
     if (MacroSpecificTrigger_KeyInUse(lowerKey))
@@ -4934,7 +5095,7 @@ IsValidHotkeyConfiguration(keys) {
         return false
 
     used := {}
-    order := ["Trigger", "ComboToggle", "CharacterToggle", "ModeToggle", "Interface", "Recorder"]
+    order := ["Trigger", "ComboToggle", "CharacterToggle", "AutoDialogue", "Interface", "Recorder", "AutoLoot"]
 
     for index, target in order {
         keyName := keys[target]
@@ -4967,10 +5128,10 @@ FindAvailableFallbackHotkey(preferredKey, used) {
     return ""
 }
 
-ResolveHotkeyConfiguration(savedTrigger, savedComboToggle, savedCharacterToggle, savedModeToggle, savedInterface, savedRecorder) {
+ResolveHotkeyConfiguration(savedTrigger, savedComboToggle, savedCharacterToggle, savedAutoDialogue, savedInterface, savedRecorder, savedAutoLoot) {
     defaults := GetDefaultHotkeyConfiguration()
-    keys := {Trigger: Trim(savedTrigger), ComboToggle: Trim(savedComboToggle), CharacterToggle: Trim(savedCharacterToggle), ModeToggle: Trim(savedModeToggle), Interface: Trim(savedInterface), Recorder: Trim(savedRecorder)}
-    order := ["Trigger", "ComboToggle", "CharacterToggle", "ModeToggle", "Interface", "Recorder"]
+    keys := {Trigger: Trim(savedTrigger), ComboToggle: Trim(savedComboToggle), CharacterToggle: Trim(savedCharacterToggle), AutoDialogue: Trim(savedAutoDialogue), Interface: Trim(savedInterface), Recorder: Trim(savedRecorder), AutoLoot: Trim(savedAutoLoot)}
+    order := ["Trigger", "ComboToggle", "CharacterToggle", "AutoDialogue", "Interface", "Recorder", "AutoLoot"]
     counts := {}
 
     ; Replace individually invalid values before duplicate analysis.
@@ -5016,18 +5177,19 @@ SaveHotkeyConfiguration(keys) {
     IniWrite, % keys.Trigger, %ConfigFile%, Settings, TriggerKey
     IniWrite, % keys.ComboToggle, %ConfigFile%, Settings, ComboToggleKey
     IniWrite, % keys.CharacterToggle, %ConfigFile%, Settings, CharacterToggleKey
-    IniWrite, % keys.ModeToggle, %ConfigFile%, Settings, ModeToggleKey
+    IniWrite, % keys.AutoDialogue, %ConfigFile%, Settings, AutoDialogueKey
     IniWrite, % keys.Interface, %ConfigFile%, Settings, InterfaceKey
     IniWrite, % keys.Recorder, %ConfigFile%, Settings, RecorderHotkey
+    IniWrite, % keys.AutoLoot, %ConfigFile%, Settings, AutoLootKey
 }
 
 ClearManagedHotkeyState() {
     global TriggerKey, TriggerDownHotkey, TriggerUpHotkey
     global ComboToggleKey, ComboToggleHotkey
     global CharacterToggleKey, CharacterToggleHotkey
-    global ModeToggleKey, ModeToggleHotkey
+    global AutoDialogueKey, AutoDialogueHotkey
     global InterfaceKey, InterfaceHotkey
-    global RecorderHotkey
+    global RecorderHotkey, AutoLootKey, AutoLootHotkey
 
     TriggerKey := ""
     TriggerDownHotkey := ""
@@ -5036,28 +5198,30 @@ ClearManagedHotkeyState() {
     ComboToggleHotkey := ""
     CharacterToggleKey := ""
     CharacterToggleHotkey := ""
-    ModeToggleKey := ""
-    ModeToggleHotkey := ""
+    AutoDialogueKey := ""
+    AutoDialogueHotkey := ""
     InterfaceKey := ""
     InterfaceHotkey := ""
     RecorderHotkey := ""
+    AutoLootKey := ""
+    AutoLootHotkey := ""
 }
 
 ApplyHotkeyConfiguration(keys, save := true, restoreOnFailure := true) {
-    global TriggerKey, ComboToggleKey, CharacterToggleKey, ModeToggleKey, InterfaceKey, RecorderHotkey
+    global TriggerKey, ComboToggleKey, CharacterToggleKey, AutoDialogueKey, InterfaceKey, RecorderHotkey, AutoLootKey
     global ManagedHotkeyWindowSelector
 
     if (!IsValidHotkeyConfiguration(keys))
         return false
 
-    previous := {Trigger: TriggerKey, ComboToggle: ComboToggleKey, CharacterToggle: CharacterToggleKey, ModeToggle: ModeToggleKey, Interface: InterfaceKey, Recorder: RecorderHotkey}
+    previous := {Trigger: TriggerKey, ComboToggle: ComboToggleKey, CharacterToggle: CharacterToggleKey, AutoDialogue: AutoDialogueKey, Interface: InterfaceKey, Recorder: RecorderHotkey, AutoLoot: AutoLootKey}
     previousSelector := ManagedHotkeyWindowSelector
 
     DisableAllManagedHotkeys()
     ClearManagedHotkeyState()
     ManagedHotkeyWindowSelector := GetManagedHotkeyWindowSelector()
 
-    success := SetTriggerHotkey(keys.Trigger, false, false) && SetComboToggleHotkey(keys.ComboToggle, false, false) && SetCharacterToggleHotkey(keys.CharacterToggle, false, false) && SetModeToggleHotkey(keys.ModeToggle, false, false) && SetInterfaceHotkey(keys.Interface, false, false) && SetRecorderHotkey(keys.Recorder, false, false)
+    success := SetTriggerHotkey(keys.Trigger, false, false) && SetComboToggleHotkey(keys.ComboToggle, false, false) && SetCharacterToggleHotkey(keys.CharacterToggle, false, false) && SetAutoDialogueHotkey(keys.AutoDialogue, false, false) && SetInterfaceHotkey(keys.Interface, false, false) && SetRecorderHotkey(keys.Recorder, false, false) && SetAutoLootHotkey(keys.AutoLoot, false, false)
 
     if (success) {
         if (save)
@@ -5073,9 +5237,10 @@ ApplyHotkeyConfiguration(keys, save := true, restoreOnFailure := true) {
         SetTriggerHotkey(previous.Trigger, false, false)
         SetComboToggleHotkey(previous.ComboToggle, false, false)
         SetCharacterToggleHotkey(previous.CharacterToggle, false, false)
-        SetModeToggleHotkey(previous.ModeToggle, false, false)
+        SetAutoDialogueHotkey(previous.AutoDialogue, false, false)
         SetInterfaceHotkey(previous.Interface, false, false)
         SetRecorderHotkey(previous.Recorder, false, false)
+        SetAutoLootHotkey(previous.AutoLoot, false, false)
     } else {
         ManagedHotkeyWindowSelector := previousSelector
     }
@@ -5122,8 +5287,8 @@ SetHotkeyScope(scopeName) {
 
 DisableAllManagedHotkeys() {
     global TriggerDownHotkey, TriggerUpHotkey
-    global ComboToggleHotkey, CharacterToggleHotkey, ModeToggleHotkey
-    global InterfaceHotkey
+    global ComboToggleHotkey, CharacterToggleHotkey, AutoDialogueHotkey
+    global InterfaceHotkey, AutoLootHotkey
 
     UseManagedHotkeyContext()
 
@@ -5139,13 +5304,15 @@ DisableAllManagedHotkeys() {
     if (CharacterToggleHotkey != "")
         Hotkey, %CharacterToggleHotkey%, Off
 
-    if (ModeToggleHotkey != "")
-        Hotkey, %ModeToggleHotkey%, Off
-
     ClearManagedHotkeyContext()
+
+    if (AutoDialogueHotkey != "")
+        Hotkey, %AutoDialogueHotkey%, Off
 
     if (InterfaceHotkey != "")
         Hotkey, %InterfaceHotkey%, Off
+    if (AutoLootHotkey != "")
+        Hotkey, %AutoLootHotkey%, Off
 }
 
 
@@ -5158,7 +5325,7 @@ ResetHotkeysToDefault() {
     }
 
     defaults := GetDefaultHotkeyConfiguration()
-    defaults := ResolveHotkeyConfiguration(defaults.Trigger, defaults.ComboToggle, defaults.CharacterToggle, defaults.ModeToggle, defaults.Interface, defaults.Recorder)
+    defaults := ResolveHotkeyConfiguration(defaults.Trigger, defaults.ComboToggle, defaults.CharacterToggle, defaults.AutoDialogue, defaults.Interface, defaults.Recorder, defaults.AutoLoot)
     if (!ApplyHotkeyConfiguration(defaults, true, true)) {
         ShowModeTooltip("Hotkeys could not be reset", 1500)
         return
@@ -5173,13 +5340,6 @@ ResetHotkeysToDefault() {
 UpdateTrayText() {
     global CurrentCharacter, CurrentMacro, AppMode, TriggerKey, HotkeyScope
     global CharacterCatalog, CharacterOrder
-
-    Menu, AppModeMenu, Uncheck, Character combos
-    Menu, AppModeMenu, Uncheck, Skip dialogs
-    if (AppMode = "SkipDialogs")
-        Menu, AppModeMenu, Check, Skip dialogs
-    else
-        Menu, AppModeMenu, Check, Character combos
 
     if (CharacterCatalog.HasKey(CurrentCharacter)) {
         for index, combo in CharacterCatalog[CurrentCharacter].combos {
@@ -5199,9 +5359,8 @@ UpdateTrayText() {
     Menu, CharacterMenu, Check, %CurrentCharacter%
 
     scopeLabel := (HotkeyScope = "Everywhere") ? "Everywhere" : "Game only"
-    trayTip := "Mode: " . GetAppModeDisplay() . "`nHotkeys: " . scopeLabel . "`nTrigger: " . TriggerKey
-    if (AppMode = "CharacterCombos")
-        trayTip .= "`nCharacter: " . CurrentCharacter . "`nCombo: " . GetComboDisplay(CurrentMacro)
+    trayTip := "Character combos" . "`nHotkeys: " . scopeLabel . "`nTrigger: " . TriggerKey
+    trayTip .= "`nCharacter: " . CurrentCharacter . "`nCombo: " . GetComboDisplay(CurrentMacro)
     Menu, Tray, Tip, %trayTip%
     SetTrayIconByCharacter()
 }
@@ -5223,115 +5382,6 @@ ToggleSoundsEnabled() {
     IniWrite, %soundsValue%, %ConfigFile%, Settings, SoundsEnabled
     WebUI_SendState()
     ShowModeTooltip("Sounds: " . (SoundsEnabled ? "ON" : "OFF"), 900)
-}
-
-Run_SkipDialogs() {
-    local delay
-
-    if (SkipStopMode = "AnyKey")
-        InitSkipAnyKeySnapshot()
-
-    while (ShouldContinueSkipDialogs()) {
-        F_Tap()
-        Random, delay, 20, 200
-        if (!WaitSkipDialogsDelay(delay))
-            return
-    }
-}
-
-WaitSkipDialogsDelay(ms) {
-    local endTime, remaining, sleepMs
-    endTime := QpcMs() + ms
-
-    while (ShouldContinueSkipDialogs()) {
-        remaining := endTime - QpcMs()
-        if (remaining <= 0)
-            return true
-
-        if (remaining > 8) {
-            sleepMs := Floor(remaining - 3)
-            if (sleepMs > 5)
-                sleepMs := 5
-            DllCall("Sleep", "UInt", sleepMs)
-        } else if (remaining > 1.4) {
-            DllCall("Sleep", "UInt", 1)
-        } else {
-            DllCall("SwitchToThread")
-        }
-    }
-
-    return false
-}
-
-
-ShouldContinueSkipDialogs() {
-    global StopRequested, TriggerKey, SkipStopMode
-
-    if (StopRequested || !IsConfiguredGameWindowActive())
-        return false
-
-    if (SkipStopMode = "Release")
-        return GetKeyState(TriggerKey, "P")
-
-    return !AnyNewPhysicalKeyPressed(TriggerKey)
-}
-
-BuildSkipInterruptKeyList() {
-    keys := "LButton|RButton|MButton|XButton1|XButton2"
-    keys .= "|F1|F2|F3|F4|F5|F6|F7|F8|F9|F10|F11|F12"
-    keys .= "|0|1|2|3|4|5|6|7|8|9"
-    keys .= "|A|B|C|D|E|F|G|H|I|J|K|L|M|N|O|P|Q|R|S|T|U|V|W|X|Y|Z"
-    keys .= "|Space|Tab|CapsLock|Backspace|Enter|Escape|Insert|Delete|Home|End|PgUp|PgDn|Up|Down|Left|Right"
-    keys .= "|LShift|RShift|LControl|RControl|LAlt|RAlt|AppsKey"
-    keys .= "|Numpad0|Numpad1|Numpad2|Numpad3|Numpad4|Numpad5|Numpad6|Numpad7|Numpad8|Numpad9"
-    keys .= "|NumpadDot|NumpadAdd|NumpadSub|NumpadMult|NumpadDiv|NumpadEnter"
-    return keys
-}
-
-InitSkipAnyKeySnapshot() {
-    global SkipInitialPressed, SkipInterruptKeyList
-
-    if (SkipInterruptKeyList = "")
-        SkipInterruptKeyList := BuildSkipInterruptKeyList()
-
-    SkipInitialPressed := "|"
-    Loop, Parse, SkipInterruptKeyList, |
-    {
-        if (A_LoopField = "")
-            continue
-        if (GetKeyState(A_LoopField, "P"))
-            SkipInitialPressed .= A_LoopField . "|"
-    }
-}
-
-AnyNewPhysicalKeyPressed(ignoreKey) {
-    global SkipInitialPressed, SkipInterruptKeyList
-
-    if (SkipInterruptKeyList = "")
-        SkipInterruptKeyList := BuildSkipInterruptKeyList()
-
-    StringLower, ignoreLower, ignoreKey
-
-    Loop, Parse, SkipInterruptKeyList, |
-    {
-        key := A_LoopField
-        if (key = "")
-            continue
-
-        StringLower, keyLower, key
-        if (keyLower = ignoreLower)
-            continue
-
-        if (GetKeyState(key, "P") && !InStr(SkipInitialPressed, "|" . key . "|"))
-            return true
-    }
-    return false
-}
-
-F_Tap() {
-    F_Down()
-    WaitSkipDialogsDelay(8)
-    F_Up()
 }
 
 F_Down() {
@@ -5433,6 +5483,8 @@ ShowModeTooltip(text, duration := 1200) {
 
 
 ShowShortcutTooltip(text, duration := 1200) {
+    if (!TooltipsEnabled)
+        return
     SetTimer, HideTooltip, Off
     MouseGetPos, mx, my
     tx := mx + 18
@@ -5447,6 +5499,7 @@ HideTooltip:
 return
 
 CleanupOnExit:
+    AutoLoot_SetEnabled(false, false)
     MacroPreview_Stop(false)
     StopActiveMacroProcess()
     WebUI_SendMessage("type=engineClosing")
@@ -5454,3 +5507,100 @@ CleanupOnExit:
     ReleaseAll()
     StopTimerResolution()
 ExitApp
+
+; Auto Loot is opt-in for this engine session. No game memory is accessed.
+ToggleAutoLoot:
+    AutoLoot_SetEnabled(!AutoLootEnabled)
+    ShowShortcutTooltip(AutoLootReady ? "Auto Loot: " . (AutoLootEnabled ? "ON" : "OFF") : "Calibrate Auto Loot first", 900)
+    lootToggleHeldKey := AutoLootKey
+    KeyWait, %lootToggleHeldKey%
+return
+
+AutoLoot_SetEnabled(enabled, notify := true) {
+    global AutoDialogueEnabled, AutoLootEnabled, AutoLootEpoch
+    global AutoLootReady
+    desired := enabled ? true : false
+    if (desired && !AutoLootReady) {
+        ShowModeTooltip("Calibrate Auto Loot first", 1200)
+        return
+    }
+    if (AutoLootEnabled = desired) {
+        if (notify)
+            WebUI_SendState()
+        return
+    }
+    Critical
+    AutoLootEnabled := desired
+    AutoLootEpoch += 1
+    ; Visual capture and FASTLOOT playback are owned by the C# UI host.
+    Critical, Off
+    if (notify) {
+        PlayFeedbackSound(AutoLootEnabled ? "on" : "off")
+        WebUI_SendState()
+        ShowModeTooltip("Auto Loot: " . (AutoLootEnabled ? "ON" : "OFF"), 900)
+    }
+}
+
+; Application exit is enabled by default; never shuts down Windows. Both regional clients count.
+AutoShutdownWatchTick:
+    AutoShutdown_Check()
+return
+
+AutoShutdown_SetEnabled(enabled) {
+    global AutoShutdownEnabled, AutoShutdownGameSeen, AutoShutdownMissingSince, ConfigFile
+    AutoShutdownEnabled := enabled
+    AutoShutdownGameSeen := false
+    AutoShutdownMissingSince := 0
+    IniWrite, % (enabled ? 1 : 0), %ConfigFile%, Settings, AutoShutdownEnabled
+    AutoShutdown_Check()
+    WebUI_SendState()
+}
+
+AutoShutdown_Check() {
+    global AutoShutdownEnabled, AutoShutdownGameSeen, AutoShutdownMissingSince
+    if (!AutoShutdownEnabled)
+        return
+    Process, Exist, GenshinImpact.exe
+    gamePid := ErrorLevel
+    Process, Exist, YuanShen.exe
+    if (gamePid || ErrorLevel) {
+        AutoShutdownGameSeen := true
+        AutoShutdownMissingSince := 0
+        return
+    }
+    if (!AutoShutdownGameSeen)
+        return
+    now := DllCall("GetTickCount64", "Int64")
+    if (!AutoShutdownMissingSince) {
+        AutoShutdownMissingSince := now
+        return
+    }
+    ; Require continuous absence, allowing a brief process restart.
+    if (now - AutoShutdownMissingSince >= 3000)
+        ExitApp
+}
+
+AutoDialogue_SetEnabled(enabled) {
+    global AutoDialogueEnabled, AutoDialogueReady
+    if (enabled && !AutoDialogueReady) {
+        ShowModeTooltip("Calibrate Auto Dialogue first", 1200)
+        return
+    }
+    enabled := enabled ? true : false
+    if (AutoDialogueEnabled = enabled)
+        return
+    AutoDialogueEnabled := enabled
+    WebUI_SendState()
+    PlayFeedbackSound(enabled ? "on" : "off")
+    ShowModeTooltip("Auto Dialogue: " . (enabled ? "ON" : "OFF"), 900)
+}
+
+Automation_SetReady(loot, dialogue) {
+    global AutoLootReady, AutoDialogueReady, AutoLootEnabled, AutoDialogueEnabled
+    AutoLootReady := loot
+    AutoDialogueReady := dialogue
+    if (!loot && AutoLootEnabled)
+        AutoLoot_SetEnabled(false)
+    if (!dialogue && AutoDialogueEnabled)
+        AutoDialogue_SetEnabled(false)
+}

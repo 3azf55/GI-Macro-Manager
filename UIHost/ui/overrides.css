@@ -1,0 +1,241 @@
+/* =====================================================================
+   Hotkeys-page refinements and shared window styling
+   Loaded after styles.css, so equal-specificity rules win by order.
+   ===================================================================== */
+
+/* ---------- 1. Tokens: clearer separation between page and surfaces ---------- */
+:root {
+  --bg: #0b0e14;
+  --sidebar: #10131b;
+  --surface: #171c27;
+  --surface-high: #222938;
+  --surface-active: #2a3a59;
+  --outline: rgba(196, 212, 240, .10);
+  --text: #f4f7fb;
+  --text-soft: #cbd4e3;
+  --muted: #8e98ac;
+  --primary: #93adff;
+  --detail-text: #a9b5c9;
+  --key-face: #232b3a;
+  --key-edge: #3c4861;
+  --selection: #22314e;
+  --panel-bg: #1a2130;
+  --panel-edge: rgba(186, 204, 236, .14);
+  --calibrate-bg: #232a39;
+  --primary-strong: #6f8eff;
+}
+
+/* ---------- 2. Titlebar: one quiet utility action + clear window controls ---------- */
+@media (min-width: 821px) {
+  .app-shell { --titlebar-height: 54px; }
+}
+.titlebar { padding: 0 14px 0 22px; background: #0c0f16; border-bottom-color: var(--outline); }
+.brand-lockup strong { font-size: 14px; }
+.titlebar-actions { gap: 10px; }
+.title-language-toggle {
+  width: 34px; height: 34px; padding: 0;
+  border: 1px solid transparent; border-radius: 9px;
+  background: transparent; color: var(--text-soft);
+  transition: background .15s ease, border-color .15s ease, color .15s ease, transform .15s ease, box-shadow .15s ease;
+}
+.title-language-toggle:hover {
+  background: rgba(255,255,255,.06); border-color: rgba(255,255,255,.07);
+  color: #fff; box-shadow: 0 6px 16px rgba(0,0,0,.18);
+}
+.title-language-toggle:active { transform: scale(.94); }
+.title-language-icon { width: 18px; height: 18px; }
+.window-controls { padding-left: 10px; border-left: 1px solid var(--outline); }
+.window-button { width: 42px; height: 34px; color: #9aa5ba; }
+.window-button:hover { background: rgba(255,255,255,.07); color: #fff; }
+
+/* ---------- 3. Sidebar: calmer nav type, accent-tinted active pill, grounded footer ---------- */
+.sidebar { background: var(--sidebar); border-right-color: var(--outline); }
+.nav-item { font-size: 14px; line-height: 1; min-height: 40px; letter-spacing: 0; }
+.nav-item::before {
+  background: rgba(142,168,255,.13);
+  box-shadow: inset 0 0 0 1px rgba(142,168,255,.22);
+}
+@media (min-width: 821px) {
+  .nav-list { gap: 8px; }
+  .nav-item { padding-inline: 10px; gap: 10px; }
+  .nav-icon { width: 17px; height: 17px; }
+  .sidebar-footer {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px; width: 100%; padding: 0;
+  }
+  .sidebar-icon-toggle { width: 100%; flex: none; height: 38px; }
+}
+
+/* ---------- 4. Content & page heading: tighter top, less shouty H1 ---------- */
+.content {
+  padding: clamp(18px, 2vw, 28px) clamp(22px, 3vw, 42px) 24px;
+  background-color: #0e151f;
+}
+.page-heading { min-height: 44px; margin: 0 0 16px; }
+.page-heading h1 { font-size: clamp(24px, 2.4vw, 30px); letter-spacing: -.02em; }
+
+/* ---------- 5. Reset defaults: quiet utility action, not a twin of Change ---------- */
+.page #resetHotkeysButton {
+  min-height: 34px; padding: 0 13px;
+  border: 1px solid var(--panel-edge); border-radius: 9px;
+  background: transparent; color: var(--text-soft);
+  font-size: 12.5px; font-weight: 600;
+  transition: background-color .15s ease, border-color .15s ease, color .15s ease, transform .15s ease;
+}
+.page #resetHotkeysButton:hover:not(:disabled) {
+  background: rgba(255,173,184,.07);
+  border-color: rgba(255,173,184,.42);
+  color: #ffd2d8;
+}
+
+/* ---------- 6. Preferences card: equal rows, one accent language ---------- */
+.page .hotkey-preferences {
+  padding: 0 16px; margin-bottom: 14px;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.035), 0 8px 20px rgba(0,0,0,.12);
+}
+.hotkey-scope-card, .tooltip-preference { padding: 12.5px 0; }
+.hotkey-scope-copy h2, .tooltip-preference strong { font-size: 15px; line-height: 1.3; }
+/* The <strong> is inline and inherits the 16px strut, making the second row ~2px taller than the first. */
+.tooltip-preference > div { min-width: 0; }
+.tooltip-preference strong { display: block; }
+.hotkey-scope-copy p, .tooltip-preference p { margin-top: 3px; font-size: 12.5px; line-height: 1.4; }
+.hotkey-scope-segmented {
+  flex: 0 0 228px; padding: 4px; gap: 3px;
+  border-radius: 11px; background: #0d121a;
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.045);
+}
+.hotkey-scope-segmented button {
+  padding: 7px 10px; border-radius: 8px;
+  font-size: 12px; font-weight: 600; color: #95a0b6;
+}
+.hotkey-scope-segmented button.active { color: #fff; }
+.page .hotkey-scope-segmented .segmented-indicator {
+  top: 4px; height: calc(100% - 8px); border-radius: 8px;
+  background: #2a3a59;
+  box-shadow: inset 0 0 0 1px rgba(142,168,255,.30), 0 2px 6px rgba(0,0,0,.25);
+}
+
+/* ---------- 7. Hotkey grid and shortcut buttons ---------- */
+.hotkey-edit-hint {
+  margin: 0 0 10px;
+  color: var(--detail-text);
+  font-size: 12.5px;
+  line-height: 1.35;
+}
+.page .hotkey-grid { gap: 12px; }
+.page .hotkey-card { padding: 11px 16px; gap: 10px; }
+.page .hotkey-card::before {
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.035), 0 8px 20px rgba(0,0,0,.12);
+  transition: transform .22s cubic-bezier(.2,.82,.26,1), border-color .18s ease, background-color .18s ease, box-shadow .22s ease;
+}
+.page .hotkey-card:hover::before {
+  border-color: rgba(142,168,255,.34);
+  background: color-mix(in srgb, var(--primary) 4%, var(--panel-bg));
+  box-shadow: 0 16px 30px rgba(0,0,0,.26), inset 0 1px 0 rgba(255,255,255,.055);
+}
+.page .hotkey-title { margin: 0; font-size: 15px; line-height: 1.3; font-weight: 600; }
+.page .hotkey-description { margin: 4px 0 0; font-size: 12.5px; line-height: 1.4; }
+.hotkey-value {
+  font: 700 12.5px/1 "UMM Open Sans", "Segoe UI", sans-serif;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .02em;
+  white-space: nowrap;
+}
+.hotkey-edit-icon {
+  color: var(--primary);
+  font: 16px/1 "Segoe UI Symbol", "Segoe UI", sans-serif;
+}
+.page #hotkeyGrid .hotkey-action .secondary-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-width: 76px;
+  min-height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--key-edge);
+  border-radius: 9px;
+  background: var(--key-face);
+  color: var(--text-soft);
+  font-size: 12.5px; font-weight: 600;
+  transition: background-color .15s ease, border-color .15s ease, color .15s ease, transform .15s ease;
+}
+.page #hotkeyGrid .hotkey-action .secondary-button:hover:not(:disabled) {
+  background: rgba(142,168,255,.10);
+  border-color: rgba(142,168,255,.45);
+  color: #fff;
+}
+
+/* ---------- 8. Hint: clearly a footnote, aligned to the content edge ---------- */
+.page .info-banner { margin: 13px 0 0; font-size: 12px; line-height: 1.45; color: var(--muted); }
+
+/* ---------- 9. Light theme parity (day mode) ---------- */
+:root[data-theme="light"] .page #hotkeyGrid .hotkey-action .secondary-button {
+  border-color: #b6c2d6;
+  background: #edf2fa;
+  color: #2f3e56;
+}
+:root[data-theme="light"] .page #hotkeyGrid .hotkey-action .secondary-button:hover:not(:disabled) {
+  background: #dce7ff;
+  border-color: rgba(52,88,199,.50);
+  color: #17316f;
+}
+:root[data-theme="light"] .page #resetHotkeysButton {
+  border-color: rgba(40,61,97,.18);
+  background: #ffffff;
+  color: #2f3e56;
+}
+:root[data-theme="light"] .page #resetHotkeysButton:hover:not(:disabled) {
+  background: rgba(169,31,57,.06);
+  border-color: rgba(169,31,57,.42);
+  color: #8e2036;
+}
+
+/* Segmented control: follow the app's existing light-blue indicator instead of the dark navy pill. */
+:root[data-theme="light"] .page .hotkey-scope-segmented {
+  background: #dce4ef;
+  box-shadow: inset 0 0 0 1px rgba(26,39,64,.10);
+}
+:root[data-theme="light"] .page .hotkey-scope-segmented button { color: #46566d; }
+:root[data-theme="light"] .page .hotkey-scope-segmented button.active { color: #ffffff; }
+:root[data-theme="light"] .page .hotkey-scope-segmented .segmented-indicator {
+  background: #3458c7;
+  box-shadow: 0 2px 6px rgba(35,49,76,.20);
+}
+
+/* Softer elevation on light surfaces. */
+:root[data-theme="light"] .page .hotkey-preferences {
+  box-shadow: 0 6px 18px rgba(35,49,76,.10), inset 0 1px 0 #ffffff;
+}
+:root[data-theme="light"] .page .hotkey-card::before {
+  box-shadow: 0 6px 18px rgba(35,49,76,.08);
+}
+:root[data-theme="light"] .page .hotkey-card:hover::before {
+  border-color: rgba(52,88,199,.38);
+  box-shadow: 0 14px 28px rgba(35,49,76,.16), inset 0 1px 0 #ffffff;
+}
+
+/* Japanese locale: CJK-capable fallbacks and typographic tweaks. */
+html[lang="ja"] body {
+  font-family: "UMM Open Sans", "Segoe UI Variable", "Segoe UI", "Yu Gothic UI", "Meiryo", "Noto Sans JP", sans-serif;
+}
+html[lang="ja"] .page-heading h1,
+html[lang="ja"] .hero-copy h2,
+html[lang="ja"] .update-prompt-modal h2,
+html[lang="ja"] .automation-heading h3 {
+  letter-spacing: 0;
+}
+html[lang="ja"] button,
+html[lang="ja"] input,
+html[lang="ja"] select,
+html[lang="ja"] textarea {
+  letter-spacing: 0;
+}
+html[lang="ja"] .eyebrow {
+  letter-spacing: .1em;
+}
+html[lang="ja"] .secondary-button,
+html[lang="ja"] .primary-button,
+html[lang="ja"] .danger-button {
+  line-height: 1.35;
+}

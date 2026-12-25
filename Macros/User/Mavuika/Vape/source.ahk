@@ -38,7 +38,7 @@ if (MacroTriggerKey = "")
     MacroTriggerKey := "F7"
 
 ShouldContinue() {
-    ; Trigger state is monitored by UMM.Engine.ahk.
+    ; Trigger state is monitored by GI Macro Manager.ahk.
     ;
     ; The parent hotkey uses the keyboard/mouse hook and suppresses the
     ; original Trigger event. A separate child process cannot reliably read

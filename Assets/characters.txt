@@ -1,11 +1,15 @@
 # Macro Manager character library
 # Format: Character name|Portrait filename|Taskbar icon filename
 # Every valid entry is displayed automatically; character management is kept
-# developer-only by editing this file. The listed portrait and icon must exist
-# under Assets\portraits and Assets\icons before adding the entry.
+# developer-only by editing this file. The portrait must exist under
+# Assets\portraits. Icon filenames reserve paths under Assets\icons;
+# missing icon files use the default until the developer supplies them.
 
 Mavuika|Mavuika.png|Mavuika.ico
 Skirk|Skirk.png|Skirk.ico
+Anastasya|Anastasya.png|Anastasya.ico
 Arlecchino|Arlecchino.png|Arlecchino.ico
 Hu Tao|Hu Tao.png|Hu Tao.ico
 Nefer|Nefer.png|Nefer.ico
+Clorinde|Clorinde.png|Clorinde.ico
+Xiao|Xiao.png|Xiao.ico

@@ -26,7 +26,7 @@ The final runtime is created under `dist/`.
 
 ## Before submitting changes
 
-1. Keep character and macro definitions out of `UMM.Engine.ahk`.
+1. Keep character and macro definitions out of `GI Macro Manager.ahk`.
 2. Store macro metadata in `Macros/registry.ini` and `manifest.ini`.
 3. Use stable package names; do not add timestamped `user_*` folders.
 4. Do not commit `dist`, `.publish-temp`, `bridge`, local settings, logs, or private macros.

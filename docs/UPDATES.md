@@ -13,7 +13,7 @@ GI-Macro-Manager-vX.Y.Z-win-x64.zip
 The ZIP must contain a built runtime package with at least:
 
 ```text
-UMM.Engine.ahk
+GI Macro Manager.ahk
 UMM.UI.exe
 ui\index.html
 ui\app.js
@@ -35,7 +35,7 @@ Pushing a tag such as `v1.7.1` starts a Windows build, creates the required ZIP,
 Before creating the tag, make sure these versions match:
 
 ```text
-UMM.Engine.ahk                 global AppVersion := "v1.7.1"
+GI Macro Manager.ahk                 global AppVersion := "v1.7.1"
 UIHost\UMM.UI.csproj           <Version>1.7.1</Version>
 UIHost\ui\build-info.json      "version": "v1.7.1", "buildDate": null
 ```

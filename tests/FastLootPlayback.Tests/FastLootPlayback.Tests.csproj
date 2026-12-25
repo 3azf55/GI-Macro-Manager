@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../UIHost/FastLootPlayback.cs" Link="FastLootPlayback.cs" />
+    <Compile Include="../../UIHost/PhysicalFKeyState.cs" Link="PhysicalFKeyState.cs" />
+    <Content Include="../../Assets/macros/FASTLOOT.amc" Link="FASTLOOT.amc" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

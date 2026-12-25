@@ -61,6 +61,8 @@ internal sealed class KeyboardRecordingService : IDisposable
     private readonly string _settingsPath;
     private readonly LowLevelHookProc _keyboardHookProcedure;
     private readonly LowLevelHookProc _mouseHookProcedure;
+    public void SetTooltipsEnabled(bool enabled) => _overlay.SetTooltipsEnabled(enabled);
+
     private readonly RecordingOverlayForm _overlay;
     private readonly System.Windows.Forms.Timer _snapshotTimer = new();
     private readonly List<RecordedInputTransition> _transitions = [];
@@ -472,6 +474,14 @@ internal sealed class KeyboardRecordingService : IDisposable
             return false;
         }
 
+        // A single recording key must not consume Ctrl+C/V/Z/Y (or other
+        // modified shortcuts). An already captured press still owns its key-up.
+        if (!RecordingHotkeyPolicy.ShouldCapture(key, _toggleHotkeyDown,
+            (GetAsyncKeyState(0x11) & 0x8000) != 0,
+            (GetAsyncKeyState(0x12) & 0x8000) != 0,
+            (GetAsyncKeyState(0x10) & 0x8000) != 0,
+            (GetAsyncKeyState(0x5B) & 0x8000) != 0 || (GetAsyncKeyState(0x5C) & 0x8000) != 0)) return false;
+
         if (isDown && !_toggleHotkeyDown)
         {
             _toggleHotkeyDown = true;
@@ -675,6 +685,9 @@ internal sealed class KeyboardRecordingService : IDisposable
     private static extern nint CallNextHookEx(nint hookHandle, int code, nint wParam, nint lParam);
 
     [DllImport("user32.dll")]
+    private static extern short GetAsyncKeyState(int virtualKey);
+
+    [DllImport("user32.dll")]
     private static extern nint WindowFromPoint(Point point);
 
     [DllImport("user32.dll")]
@@ -813,6 +826,12 @@ internal sealed class RecordingOverlayForm : Form
         BackColor = _recording
             ? (_lightTheme ? Color.FromArgb(248, 215, 222) : Color.FromArgb(46, 17, 28))
             : (_lightTheme ? Color.FromArgb(224, 231, 246) : Color.FromArgb(18, 22, 32));
+    }
+
+    public void SetTooltipsEnabled(bool enabled)
+    {
+        _toolTip.Active = enabled;
+        if (!enabled) _toolTip.Hide(this);
     }
 
     private void UpdateAccessibleText()

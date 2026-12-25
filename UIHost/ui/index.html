@@ -4,62 +4,74 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Macro Manager</title>
-  <link rel="stylesheet" href="styles.css?v=1.7.7-ui-refresh-12" />
+  <link rel="stylesheet" href="styles.css?v=1.7.8-i18n-3" />
+  <link rel="stylesheet" href="overrides.css?v=1.7.8-i18n-3" />
 </head>
 <body class="app-starting">
   <div class="app-shell">
     <header class="titlebar" id="titlebar">
       <div class="brand-lockup">
-        <div class="brand-mark">M</div>
-        <div>
-          <strong class="preserve-ltr">Macro Manager</strong>
-        </div>
+        <strong class="preserve-ltr">Macro Manager</strong>
       </div>
       <div class="titlebar-actions">
         <div class="title-language-menu">
-          <button class="title-language-toggle" id="languageMenuButton" type="button" aria-label="Interface language: English" aria-expanded="false" aria-controls="languageMenuPopover" title="Language">
+          <button class="title-language-toggle" id="languageMenuButton" type="button" aria-label="Interface language: English (Default)" aria-expanded="false" aria-controls="languageMenuPopover" title="Language" data-i18n-title="language">
             <svg class="title-language-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <circle cx="12" cy="12" r="9" />
               <path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" />
             </svg>
           </button>
-          <div class="title-language-popover hidden" id="languageMenuPopover" role="menu" aria-label="Interface language">
-            <button type="button" role="menuitemradio" aria-checked="true" data-language="en">
+          <div class="title-language-popover hidden" id="languageMenuPopover" role="menu" aria-label="Interface language" data-i18n-aria="interfaceLanguage">
+            <button type="button" role="menuitemradio" aria-checked="true" data-language="default">
+              <span data-i18n="languageDefault">Default</span><strong>AUTO</strong><span class="language-check" aria-hidden="true">✓</span>
+            </button>
+            <button type="button" role="menuitemradio" aria-checked="false" data-language="en" lang="en">
               <span>English</span><strong>EN</strong><span class="language-check" aria-hidden="true">✓</span>
+            </button>
+            <button type="button" role="menuitemradio" aria-checked="false" data-language="ja" lang="ja">
+              <span>日本語</span><strong>JA</strong><span class="language-check" aria-hidden="true">✓</span>
             </button>
           </div>
         </div>
-        <div class="window-controls" aria-label="Window controls">
-          <button class="window-button close" data-window-action="close" aria-label="Close interface" title="Close interface"><span class="window-glyph" aria-hidden="true"></span></button>
+        <div class="window-controls" aria-label="Window controls" data-i18n-aria="windowControls">
+          <button class="window-button minimize" type="button" data-window-action="minimize" aria-label="Minimize" title="Minimize" data-i18n-aria="minimize" data-i18n-title="minimize"><span class="window-glyph" aria-hidden="true"></span></button>
+          <button class="window-button maximize" type="button" data-window-action="maximize" aria-label="Maximize" title="Maximize" data-i18n-aria="maximize" data-i18n-title="maximize"><span class="window-glyph" aria-hidden="true"></span></button>
+          <button class="window-button close" data-window-action="close" aria-label="Close interface" title="Close interface" data-i18n-aria="closeInterface" data-i18n-title="closeInterface"><span class="window-glyph" aria-hidden="true"></span></button>
         </div>
       </div>
     </header>
 
-    <aside class="sidebar" aria-label="Application navigation">
-      <nav class="nav-list" aria-label="Main navigation">
+    <aside class="sidebar" aria-label="Application navigation" data-i18n-aria="applicationNavigation">
+      <nav class="nav-list" aria-label="Main navigation" data-i18n-aria="mainNavigation">
         <button class="nav-item active nav-animate" data-page="dashboard" aria-current="page">
-          <span class="nav-icon">⌂</span><span class="preserve-ltr">Dashboard</span>
+          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+          <span class="preserve-ltr" data-i18n="dashboardTitle">Dashboard</span>
         </button>
         <button class="nav-item" data-page="characters">
-          <span class="nav-icon">✦</span><span class="preserve-ltr">Characters</span>
+          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="7.7" r="4"/><path d="M2.8 20c0-4.1 2.6-6.2 7.2-6.2s7.2 2.1 7.2 6.2M17 4a4 4 0 0 1 0 7.4m1.6 3.2a5.4 5.4 0 0 1 3 5.4"/></svg>
+          <span class="preserve-ltr" data-i18n="charactersNav">Characters</span>
         </button>
         <button class="nav-item" data-page="hotkeys">
-          <span class="nav-icon">⌨</span><span class="preserve-ltr">Hotkeys</span>
+          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="1.7" y="5" width="20.6" height="14" rx="2.7"/><path d="M5.8 9h.1m4.1 0h.1m4.1 0h.1m4.1 0h.1M5.8 12h.1m4.1 0h.1m4.1 0h.1m4.1 0h.1M8 15.3h8"/></svg>
+          <span class="preserve-ltr" data-i18n="hotkeysTitle">Hotkeys</span>
         </button>
         <button class="nav-item" data-page="fps">
-          <span class="nav-icon">◫</span><span class="preserve-ltr">FPS</span>
+          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16h17M8.5 15.5V11m5 4.5V5m5 10.5V8"/></svg>
+          <span class="preserve-ltr" data-i18n="fpsTitle">FPS</span>
         </button>
         <button class="nav-item" data-page="startup">
-          <span class="nav-icon">↗</span><span class="preserve-ltr">Startup</span>
+          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v9M6.2 5.5a9 9 0 1 0 11.6 0"/></svg>
+          <span class="preserve-ltr" data-i18n="startupTitle">Startup</span>
         </button>
         <button class="nav-item" data-page="about">
-          <span class="nav-icon">ⓘ</span><span class="preserve-ltr">About</span>
+          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.2"/><path d="M12 16v-5m0-3.3v-.2" stroke-width="2.3"/></svg>
+          <span class="preserve-ltr" data-i18n="aboutTitle">About</span>
         </button>
       </nav>
 
-      <div class="sidebar-footer" aria-label="Quick preferences">
-        <label class="sidebar-icon-toggle sound-feedback-toggle" id="soundControl" title="Mute sound feedback">
-          <input type="checkbox" id="soundToggle" aria-label="Sound feedback enabled" />
+      <div class="sidebar-footer" aria-label="Quick preferences" data-i18n-aria="quickPreferences">
+        <label class="sidebar-icon-toggle sound-feedback-toggle" id="soundControl" title="Mute sound feedback" data-i18n-title="muteSoundFeedback">
+          <input type="checkbox" id="soundToggle" aria-label="Sound feedback enabled" data-i18n-aria="soundFeedbackEnabled" />
           <span class="sidebar-action-icon sound-feedback-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24">
               <path d="M4 9h4l5-4v14l-5-4H4V9Z" />
@@ -69,8 +81,13 @@
           </span>
         </label>
 
-        <button class="sidebar-icon-toggle theme-toggle" id="themeToggle" type="button" aria-label="Switch to light mode" title="Switch to light mode">
-          <span class="sidebar-action-icon theme-icon" id="themeIcon" aria-hidden="true">☾</span>
+        <button class="sidebar-icon-toggle theme-toggle" id="themeToggle" type="button" aria-label="Switch to light mode" title="Switch to light mode" data-i18n-aria="switchToLightMode" data-i18n-title="switchToLightMode">
+          <span class="sidebar-action-icon theme-icon" id="themeIcon" aria-hidden="true">
+            <svg viewBox="0 0 24 24">
+              <path class="moon" d="M20.6 14A9 9 0 0 1 10 3.4 9 9 0 1 0 20.6 14Z" />
+              <g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></g>
+            </svg>
+          </span>
         </button>
       </div>
     </aside>
@@ -78,9 +95,12 @@
     <main class="content">
       <section class="page active" data-page-panel="dashboard">
         <div class="page-heading">
-          <div><span class="eyebrow" data-i18n="controlCenter">CONTROL CENTER</span><h1 data-i18n="dashboardTitle">Dashboard</h1></div>
+          <h1 data-i18n="dashboardTitle">Dashboard</h1>
           <div class="page-heading-actions">
-            <button id="startGameButton" class="secondary-button dashboard-start-button hidden" type="button">Start game</button>
+            <button id="startGameButton" class="secondary-button dashboard-start-button hidden" type="button">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M6 4.4Q6 3 7.4 3.8L20 11.3Q21 12 20 12.7L7.4 20.2Q6 21 6 19.6Z"/></svg>
+              <span data-i18n="startGame">Start game</span>
+            </button>
           </div>
         </div>
 
@@ -89,57 +109,66 @@
             <div class="hero-dashboard-content">
               <div class="hero-dashboard-top">
                 <div class="hero-image-frame">
-                  <img id="heroImage" alt="Current selection" draggable="false" />
+                  <img id="heroImage" alt="Current selection" draggable="false" data-i18n-alt="currentSelection" />
                   <div id="heroFallback" class="image-fallback">MM</div>
                 </div>
 
                 <div class="hero-copy">
-                  <span id="heroMode" class="eyebrow">CHARACTER COMBOS</span>
-                  <h2 id="heroTitle">No character</h2>
-                  <p id="heroSubtitle">No macro selected</p>
+                  <h2 id="heroTitle" data-i18n="noCharacter">No character</h2>
+                  <p id="heroSubtitle" data-i18n="noMacroSelected">No macro selected</p>
                   <div class="hero-tags">
-                    <span class="soft-chip" id="triggerChip">Trigger —</span>
+                    <span data-i18n="triggerLabel">Trigger</span> <kbd id="triggerChip">—</kbd>
                   </div>
                 </div>
 
                 <section class="quick-card" aria-labelledby="quickControlsLabel">
-                  <span class="eyebrow" id="quickControlsLabel" data-i18n="quickControls">QUICK CONTROLS</span>
+                  <h3 id="quickControlsLabel" data-i18n="quickControls">Quick controls</h3>
                   <div class="quick-hotkeys">
-                    <div><span>Trigger</span><strong id="quickTrigger">—</strong></div>
-                    <div><span>Recorder</span><strong id="quickRecorder">—</strong></div>
-                    <div><span>Mode</span><strong id="quickMode">—</strong></div>
-                    <div><span>Character</span><strong id="quickCharacter">—</strong></div>
-                    <div><span>Combo</span><strong id="quickCombo">—</strong></div>
-                    <div><span>Interface</span><strong id="quickInterface">—</strong></div>
+                    <div><span data-i18n="hotkeyNameAutoLoot">Auto Loot</span><kbd id="quickAutoLoot">—</kbd></div>
+                    <div><span data-i18n="hotkeyNameRecorder">Recorder</span><kbd id="quickRecorder">—</kbd></div>
+                    <div><span data-i18n="hotkeyNameAutoDialogue">Auto Dialogue</span><kbd id="quickAutoDialogue">—</kbd></div>
+                    <div><span data-i18n="hotkeyNameCharacter">Character</span><kbd id="quickCharacter">—</kbd></div>
+                    <div><span data-i18n="hotkeyNameCombo">Combo</span><kbd id="quickCombo">—</kbd></div>
+                    <div><span data-i18n="hotkeyNameInterface">Interface</span><kbd id="quickInterface">—</kbd></div>
                   </div>
                 </section>
               </div>
 
-              <div class="hero-settings-grid">
-                <section class="hero-setting-card hero-mode-setting" aria-labelledby="applicationModeLabel">
-                  <div class="hero-setting-heading">
-                    <span class="eyebrow" id="applicationModeLabel" data-i18n="applicationMode">APPLICATION MODE</span>
-                    <strong id="modeTitle">Character combos</strong>
-                  </div>
-                  <div class="segmented compact hero-setting-segmented" id="modeSegmented">
-                    <span class="segmented-indicator" aria-hidden="true"></span>
-                    <button data-mode="CharacterCombos">Character combos</button>
-                    <button data-mode="SkipDialogs">Skip dialogs</button>
-                  </div>
-                </section>
 
-                <section class="hero-setting-card skip-card" aria-labelledby="skipDialogBehaviorLabel">
-                  <div class="hero-setting-heading">
-                    <span class="eyebrow" id="skipDialogBehaviorLabel" data-i18n="skipDialogBehavior">SKIP DIALOG BEHAVIOR</span>
-                    <strong id="skipBehaviorTitle">Until trigger released</strong>
-                  </div>
-                  <div class="segmented compact hero-setting-segmented" id="skipBehaviorSegmented">
-                    <span class="segmented-indicator" aria-hidden="true"></span>
-                    <button data-skip-mode="Release">Trigger release</button>
-                    <button data-skip-mode="AnyKey">Any key</button>
-                  </div>
-                </section>
-              </div>
+            </div>
+          </article>
+          <article class="surface-card automation-card" aria-labelledby="lootPreviewTitle">
+            <div class="automation-heading">
+              <div class="automation-title"><h3 id="lootPreviewTitle" data-i18n="hotkeyNameAutoLoot">Auto Loot</h3><kbd id="autoLootShortcut">F6</kbd></div>
+              <label class="switch automation-switch" title="Save a calibration to unlock" data-i18n-title="saveCalibrationToUnlock">
+                <input type="checkbox" role="switch" id="autoLootToggle" aria-label="Auto Loot" aria-describedby="autoLootCalibration" disabled data-i18n-aria="hotkeyNameAutoLoot" />
+                <span class="switch-track" aria-hidden="true"></span>
+              </label>
+              <p class="automation-state" id="autoLootStatus" role="status" data-i18n="off">Off</p>
+            </div>
+            <div class="automation-footer">
+              <small id="autoLootCalibration">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.25"/><path d="m7.8 12 2.9 2.8 5.7-6"/></svg>
+                <span data-i18n="calibrationRequired">Calibration required</span>
+              </small>
+              <button id="openLootPreviewButton" class="secondary-button" type="button" data-i18n="calibrate">Calibrate</button>
+            </div>
+          </article>
+          <article class="surface-card automation-card" aria-labelledby="dialogueTitle">
+            <div class="automation-heading">
+              <div class="automation-title"><h3 id="dialogueTitle" data-i18n="hotkeyNameAutoDialogue">Auto Dialogue</h3><kbd id="autoDialogueShortcut">F8</kbd></div>
+              <label class="switch automation-switch" title="Save a calibration to unlock" data-i18n-title="saveCalibrationToUnlock">
+                <input type="checkbox" role="switch" id="autoDialogueToggle" aria-label="Auto Dialogue" aria-describedby="autoDialogueCalibration" disabled data-i18n-aria="hotkeyNameAutoDialogue" />
+                <span class="switch-track" aria-hidden="true"></span>
+              </label>
+              <p class="automation-state" id="autoDialogueStatus" role="status" data-i18n="off">Off</p>
+            </div>
+            <div class="automation-footer">
+              <small id="autoDialogueCalibration">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.25"/><path d="m7.8 12 2.9 2.8 5.7-6"/></svg>
+                <span data-i18n="calibrationRequired">Calibration required</span>
+              </small>
+              <button id="openDialogueSetupButton" class="secondary-button" type="button" data-i18n="calibrate">Calibrate</button>
             </div>
           </article>
         </div>
@@ -147,63 +176,63 @@
 
       <section class="page" data-page-panel="characters">
         <div class="page-heading">
-          <div><span class="eyebrow" data-i18n="characterLibrary">CHARACTER LIBRARY</span><h1 data-i18n="charactersTitle">Characters &amp; Combos</h1></div>
+          <h1 data-i18n="charactersTitle">Characters &amp; Combos</h1>
         </div>
         <div class="character-carousel" id="characterCarousel">
-          <button class="character-carousel-button previous" id="previousCharactersButton" type="button" aria-label="Show previous characters" title="Previous characters">
+          <button class="character-carousel-button previous" id="previousCharactersButton" type="button" aria-label="Show previous characters" title="Previous characters" data-i18n-aria="showPreviousCharacters" data-i18n-title="previousCharacters">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 6-6 6 6 6" /></svg>
           </button>
           <div class="character-carousel-viewport" id="characterCarouselViewport">
             <div id="characterGrid" class="character-grid"></div>
           </div>
-          <button class="character-carousel-button next" id="nextCharactersButton" type="button" aria-label="Show next characters" title="Next characters">
+          <button class="character-carousel-button next" id="nextCharactersButton" type="button" aria-label="Show next characters" title="Next characters" data-i18n-aria="showNextCharacters" data-i18n-title="nextCharacters">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 6 6 6-6 6" /></svg>
           </button>
         </div>
-        <article class="surface-card combo-panel">
+        <article class="surface-card combo-panel" id="comboDropZone">
           <div class="combo-panel-heading">
-            <div><span class="eyebrow" data-i18n="activeCharacter">ACTIVE CHARACTER</span><h2 id="comboPanelTitle">No character</h2></div>
-            <span id="comboPanelCurrent" class="current-combo-pill">No macro selected</span>
+            <h2 id="comboPanelTitle" data-i18n="noCharacter">No character</h2>
+            <span id="comboPanelCurrent" class="current-combo-pill" data-i18n="noMacroSelected">No macro selected</span>
           </div>
           <div id="comboList" class="combo-list"></div>
           <div class="combo-panel-footer">
-            <div class="macro-command-bar" role="toolbar" aria-label="Macro actions">
-              <div class="macro-command-group" role="group" aria-label="Manage macros">
-                <button class="macro-command-button macro-command-create" id="createMacroButton" type="button" aria-label="Create macro" title="Create macro">
+            <div class="macro-command-bar" role="toolbar" aria-label="Macro actions" data-i18n-aria="macroActions">
+              <div class="macro-command-group" role="group" aria-label="Manage macros" data-i18n-aria="manageMacros">
+                <button class="macro-command-button macro-command-create" id="createMacroButton" type="button" aria-label="Create macro" title="Create macro" data-i18n-aria="createMacro" data-i18n-title="createMacro">
                   <svg class="macro-command-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
                     <path d="M12 5v14M5 12h14"/>
                   </svg>
-                  <span class="visually-hidden">Create macro</span>
+                  <span class="visually-hidden" data-i18n="createMacro">Create macro</span>
                 </button>
-                <button class="macro-command-button" id="editMacroButton" type="button" aria-label="Edit selected macro" title="Edit selected macro">
+                <button class="macro-command-button" id="editMacroButton" type="button" aria-label="Edit selected macro" title="Edit selected macro" data-i18n-aria="editSelectedMacro" data-i18n-title="editSelectedMacro">
                   <svg class="macro-command-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
                     <path d="M13.5 6.5 17.5 10.5M4 20l4.35-1.05L19 8.3a2.83 2.83 0 0 0-4-4L4.35 14.95 4 20Z"/>
                   </svg>
-                  <span class="visually-hidden">Edit selected macro</span>
+                  <span class="visually-hidden" data-i18n="editSelectedMacro">Edit selected macro</span>
                 </button>
               </div>
               <span class="macro-command-separator" aria-hidden="true"></span>
-              <div class="macro-command-group" role="group" aria-label="Transfer macros">
-                <button class="macro-command-button" id="addMacroButton" type="button" aria-label="Import AHK macro" title="Import AHK macro">
+              <div class="macro-command-group" role="group" aria-label="Transfer macros" data-i18n-aria="transferMacros">
+                <button class="macro-command-button" id="addMacroButton" type="button" aria-label="Import AHK macro" title="Import AHK macro" data-i18n-aria="importAhkMacro" data-i18n-title="importAhkMacro">
                   <svg class="macro-command-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
                     <path d="M5 18v2h14v-2M12 4v11M8 11l4 4 4-4"/>
                   </svg>
-                  <span class="visually-hidden">Import AHK macro</span>
+                  <span class="visually-hidden" data-i18n="importAhkMacro">Import AHK macro</span>
                 </button>
-                <button class="macro-command-button" id="exportMacroButton" type="button" aria-label="Export selected macro" title="Export selected macro">
+                <button class="macro-command-button" id="exportMacroButton" type="button" aria-label="Export selected macro" title="Export selected macro" data-i18n-aria="exportSelectedMacro" data-i18n-title="exportSelectedMacro">
                   <svg class="macro-command-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
                     <path d="M5 18v2h14v-2M12 15V4M8 8l4-4 4 4"/>
                   </svg>
-                  <span class="visually-hidden">Export selected macro</span>
+                  <span class="visually-hidden" data-i18n="exportSelectedMacro">Export selected macro</span>
                 </button>
               </div>
               <span class="macro-command-spacer" aria-hidden="true"></span>
-              <div class="macro-command-group macro-command-danger-group" role="group" aria-label="Destructive macro actions">
-                <button class="macro-command-button macro-command-delete" id="deleteMacroButton" type="button" aria-label="Delete selected macro" title="Delete selected macro">
+              <div class="macro-command-group macro-command-danger-group" role="group" aria-label="Destructive macro actions" data-i18n-aria="destructiveMacroActions">
+                <button class="macro-command-button macro-command-delete" id="deleteMacroButton" type="button" aria-label="Delete selected macro" title="Delete selected macro" data-i18n-aria="deleteSelectedMacro" data-i18n-title="deleteSelectedMacro">
                   <svg class="macro-command-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
                     <path d="M4 7h16M9 7V4h6v3M7 7l.8 13h8.4L17 7M10 11v5M14 11v5"/>
                   </svg>
-                  <span class="visually-hidden">Delete selected macro</span>
+                  <span class="visually-hidden" data-i18n="deleteSelectedMacro">Delete selected macro</span>
                 </button>
               </div>
             </div>
@@ -213,51 +242,57 @@
 
       <section class="page" data-page-panel="hotkeys">
         <div class="page-heading">
-          <div><span class="eyebrow" data-i18n="inputSettings">INPUT SETTINGS</span><h1 data-i18n="hotkeysTitle">Hotkeys</h1></div>
-          <button class="secondary-button" id="resetHotkeysButton">Reset defaults</button>
+          <h1 data-i18n="hotkeysTitle">Hotkeys</h1>
+          <button class="secondary-button" id="resetHotkeysButton" data-i18n="resetDefaults">Reset defaults</button>
         </div>
-        <article class="surface-card hotkey-scope-card" aria-labelledby="hotkeyScopeTitle">
-          <div class="hotkey-scope-copy">
-            <span class="eyebrow" data-i18n="hotkeyScopeEyebrow">ACTIVATION SCOPE</span>
-            <h2 id="hotkeyScopeTitle" data-i18n="hotkeyScopeTitle">Where hotkeys work</h2>
-            <p data-i18n="hotkeyScopeHelp">Choose whether the configured hotkeys respond everywhere or only while the game window is focused.</p>
-          </div>
-          <div class="segmented hotkey-scope-segmented" id="hotkeyScopeSegmented" role="group" aria-labelledby="hotkeyScopeTitle">
-            <span class="segmented-indicator" aria-hidden="true"></span>
-            <button type="button" data-hotkey-scope="Everywhere">Everywhere</button>
-            <button type="button" data-hotkey-scope="GameOnly">Game only</button>
-          </div>
-        </article>
+        <div class="surface-card hotkey-preferences">
+          <article class="hotkey-scope-card" aria-labelledby="hotkeyScopeTitle">
+            <div class="hotkey-scope-copy">
+              <h2 id="hotkeyScopeTitle" data-i18n="hotkeyScopeTitle">Where hotkeys work</h2>
+              <p data-i18n="hotkeyScopeHelp">In Game only mode, the game window must be in focus.</p>
+            </div>
+            <div class="segmented hotkey-scope-segmented" id="hotkeyScopeSegmented" role="group" aria-labelledby="hotkeyScopeTitle">
+              <span class="segmented-indicator" aria-hidden="true"></span>
+              <button type="button" data-hotkey-scope="Everywhere" data-i18n="scopeEverywhere">Everywhere</button>
+              <button type="button" data-hotkey-scope="GameOnly" data-i18n="scopeGameOnly">Game only</button>
+            </div>
+          </article>
+          <article class="tooltip-preference">
+            <div><strong data-i18n="showTooltips">Show tooltips</strong><p data-i18n="showTooltipsHelp">Show shortcut notifications and hover hints.</p></div>
+            <label class="switch">
+              <input type="checkbox" id="tooltipsToggle" role="switch" aria-label="Show tooltips" checked data-i18n-aria="showTooltips" />
+              <span class="switch-track" aria-hidden="true"></span>
+            </label>
+          </article>
+        </div>
+        <p class="hotkey-edit-hint" data-i18n="hotkeyEditHint">Click a shortcut to change it.</p>
         <div id="hotkeyGrid" class="hotkey-grid"></div>
-        <div class="info-banner" id="hotkeyInfo">Gameplay keys and duplicate assignments are rejected.</div>
+        <div class="info-banner" id="hotkeyInfo" data-i18n="hotkeyInfo">Gameplay keys and duplicate assignments are rejected.</div>
       </section>
 
       <section class="page" data-page-panel="fps">
         <div class="page-heading">
-          <div><span class="eyebrow" data-i18n="fpsSettings">FRAME LIMITER</span><h1 data-i18n="fpsTitle">FPS</h1></div>
+          <h1 data-i18n="fpsTitle">FPS</h1>
         </div>
 
         <div class="fps-layout">
           <article class="surface-card fps-limiter-card" aria-labelledby="fpsLimiterTitle">
             <div class="fps-card-heading">
-              <div>
-                <span class="eyebrow" data-i18n="fpsUnlockerEyebrow">FPS UNLOCKER</span>
-                <h2 id="fpsLimiterTitle" data-i18n="fpsLimiterTitle">Frame-rate limiter</h2>
-              </div>
+              <h2 id="fpsLimiterTitle" data-i18n="fpsLimiterTitle">Frame-rate limiter</h2>
               <div class="fps-heading-actions">
-                <span class="fps-risk-hint" tabindex="0" role="img" aria-label="FPS unlocker safety notice" aria-describedby="fpsRiskTooltip">
+                <span class="fps-risk-hint" tabindex="0" role="img" aria-label="FPS unlocker safety notice" aria-describedby="fpsRiskTooltip" data-i18n-aria="fpsSafetyNotice">
                   <span aria-hidden="true">!</span>
                   <span class="fps-risk-tooltip" id="fpsRiskTooltip" role="tooltip" data-i18n="fpsRiskTooltip">This feature modifies game memory and may carry compatibility or account risk.</span>
                 </span>
-                <label class="switch fps-enable-switch" title="Enable FPS unlocker">
-                  <input type="checkbox" id="fpsUnlockToggle" aria-label="Enable FPS unlocker" />
-                  <span class="switch-track"></span>
+                <label class="switch fps-enable-switch" title="Enable FPS unlocker" data-i18n-title="enableFpsUnlocker">
+                  <input type="checkbox" role="switch" id="fpsUnlockToggle" aria-label="Enable FPS unlocker" data-i18n-aria="enableFpsUnlocker" />
+                  <span class="switch-track" aria-hidden="true"></span>
                 </label>
               </div>
             </div>
 
             <div class="fps-value-row">
-              <label for="fpsTargetInput">Target</label>
+              <label for="fpsTargetInput" data-i18n="target">Target</label>
               <div class="fps-number-field">
                 <input id="fpsTargetInput" type="number" inputmode="numeric" min="10" max="420" step="1" value="120" />
                 <span>FPS</span>
@@ -265,11 +300,11 @@
             </div>
 
             <div class="fps-slider-block">
-              <input class="fps-slider" id="fpsTargetSlider" type="range" min="10" max="420" step="1" value="120" aria-label="Target FPS" />
+              <input class="fps-slider" id="fpsTargetSlider" type="range" min="10" max="420" step="1" value="120" aria-label="Target FPS" data-i18n-aria="targetFps" />
               <div class="fps-range-labels" aria-hidden="true"><span>10</span><span>420</span></div>
             </div>
 
-            <div class="fps-presets" aria-label="FPS presets">
+            <div class="fps-presets" aria-label="FPS presets" data-i18n-aria="fpsPresets">
               <button type="button" data-fps-preset="60">60</button>
               <button type="button" data-fps-preset="90">90</button>
               <button type="button" data-fps-preset="120">120</button>
@@ -279,95 +314,94 @@
               <button type="button" data-fps-preset="420">420</button>
             </div>
 
-            <div class="fps-monitor-row" id="fpsMonitorRow" data-status="disabled">
-              <div class="fps-monitor-copy">
-                <strong>Show FPS</strong>
-                <small id="fpsMonitorMessage">Display the measured frame rate over the game window.</small>
-              </div>
-              <output class="fps-live-value" id="fpsCurrentValue" aria-label="Current measured FPS" aria-live="polite">
-                <strong>—</strong><span>FPS</span>
-              </output>
-              <label class="switch fps-monitor-switch" title="Show measured FPS over the game">
-                <input type="checkbox" id="fpsShowToggle" aria-label="Show measured FPS over the game" />
-                <span class="switch-track"></span>
-              </label>
-            </div>
-
             <div class="fps-status" id="fpsStatus" data-status="disabled">
               <span class="fps-status-dot" aria-hidden="true"></span>
-              <div><strong id="fpsStatusLabel">Disabled</strong><small id="fpsStatusMessage">Enable the limiter, then start the game.</small></div>
+              <div><strong id="fpsStatusLabel" data-i18n="fpsDisabled">Disabled</strong><small id="fpsStatusMessage" data-i18n="fpsEnableHint">Enable the limiter, then start the game.</small></div>
             </div>
           </article>
+
+          <div class="surface-card fps-monitor-row" id="fpsMonitorRow" data-status="disabled">
+            <div class="fps-monitor-copy">
+              <strong data-i18n="showFps">Show FPS</strong>
+              <small id="fpsMonitorMessage" data-i18n="showFpsHelp">Display the measured frame rate over the game window.</small>
+            </div>
+            <output class="fps-live-value" id="fpsCurrentValue" aria-label="Current measured FPS" aria-live="polite" data-i18n-aria="currentMeasuredFps">
+              <strong>—</strong><span>FPS</span>
+            </output>
+            <label class="switch fps-monitor-switch" title="Show measured FPS over the game" data-i18n-title="showMeasuredFps">
+              <input type="checkbox" role="switch" id="fpsShowToggle" aria-label="Show measured FPS over the game" data-i18n-aria="showMeasuredFps" />
+              <span class="switch-track" aria-hidden="true"></span>
+            </label>
+          </div>
         </div>
       </section>
 
       <section class="page" data-page-panel="startup">
         <div class="page-heading">
-          <div><span class="eyebrow" data-i18n="launchSettings">LAUNCH SETTINGS</span><h1 data-i18n="startupTitle">Startup application</h1></div>
+          <h1 data-i18n="startupTitle">Startup</h1>
         </div>
         <article class="surface-card executable-card">
-          <span class="eyebrow" data-i18n="selectedExecutable">SELECTED EXECUTABLE</span>
-          <h2 id="executableName">No executable selected</h2>
-          <p id="executablePath">Choose the game executable that should start with the macro engine.</p>
-          <div class="button-row">
-            <button class="primary-button" id="browseExecutableButton">Browse executable</button>
-            <button class="secondary-button" id="clearExecutableButton">Clear</button>
+          <div class="executable-selection">
+            <div class="executable-copy">
+              <h2 id="executableName" data-i18n="noExecutable">No executable selected</h2>
+              <p id="executablePath" data-i18n="executableHelp">Choose the game executable to launch.</p>
+            </div>
+            <div class="button-row">
+              <button class="primary-button" id="browseExecutableButton" data-i18n="browseExecutable">Browse executable</button>
+              <button class="secondary-button" id="clearExecutableButton" data-i18n="clear">Clear</button>
+            </div>
           </div>
 
           <div class="startup-behavior-row">
             <div class="startup-behavior-copy">
-              <strong>Launch game with script</strong>
-              <small>Start the selected game automatically when Macro Manager starts.</small>
+              <strong data-i18n="launchGameWithScript">Launch game with script</strong>
+              <small data-i18n="launchGameHelp">Start the selected game automatically when Macro Manager starts.</small>
             </div>
-            <label class="switch" title="Launch game automatically">
-              <input type="checkbox" id="autoLaunchToggle" />
-              <span class="switch-track"></span>
+            <label class="switch" title="Launch game automatically" data-i18n-title="launchGameAutomatically">
+              <input type="checkbox" role="switch" id="autoLaunchToggle" aria-label="Launch game with script" data-i18n-aria="launchGameWithScript" />
+              <span class="switch-track" aria-hidden="true"></span>
+            </label>
+          </div>
+        </article>
+        <article class="surface-card startup-shutdown-card">
+          <div class="startup-behavior-row">
+            <div class="startup-behavior-copy">
+              <strong data-i18n="autoShutdown">Auto-shutdown if the game is closed</strong>
+              <small data-i18n="autoShutdownHelp">Close Macro Manager when the game exits. Your PC stays on.</small>
+            </div>
+            <label class="switch" title="Close Macro Manager when the game exits" data-i18n-title="closeOnGameExit">
+              <input type="checkbox" role="switch" id="autoShutdownToggle" aria-label="Auto-shutdown if the game is closed" data-i18n-aria="autoShutdown" />
+              <span class="switch-track" aria-hidden="true"></span>
             </label>
           </div>
         </article>
         <article class="surface-card startup-dll-card">
           <div class="startup-dll-heading">
-            <div><span class="eyebrow">GAME ADD-ONS</span><h2>Additional DLLs</h2></div>
-            <label class="switch" title="Load additional DLLs with the game">
-              <input type="checkbox" id="gameDllsEnabledToggle" disabled aria-label="Load additional DLLs" />
-              <span class="switch-track"></span>
+            <h2 data-i18n="additionalDlls">Additional DLLs</h2>
+            <label class="switch" title="Load additional DLLs with the game" data-i18n-title="loadAdditionalDllsWithGame">
+              <input type="checkbox" role="switch" id="gameDllsEnabledToggle" disabled aria-label="Load additional DLLs" data-i18n-aria="loadAdditionalDlls" />
+              <span class="switch-track" aria-hidden="true"></span>
             </label>
           </div>
-          <p id="gameDllsHelp">Add or remove DLLs at any time. Select a game executable when you are ready to launch.</p>
-          <div id="gameDllList" class="startup-dll-list"></div>
-          <button class="secondary-button" id="addGameDllsButton" disabled>Add DLLs</button>
+          <p id="gameDllsHelp" data-i18n="dllHelp">DLLs load from top to bottom. Drag to reorder for the next launch.</p>
+          <div class="startup-dll-controls">
+            <div id="gameDllList" class="startup-dll-list"></div>
+            <button class="secondary-button" id="addGameDllsButton" disabled data-i18n="addDlls">Add DLLs</button>
+          </div>
         </article>
       </section>
 
       <section class="page" data-page-panel="about">
         <div class="page-heading">
-          <div><span class="eyebrow" data-i18n="projectCommunity">PROJECT & COMMUNITY</span><h1 data-i18n="aboutTitle">About</h1></div>
-          <p data-i18n="aboutDescription">A configurable macro manager for Windows.</p>
+          <h1 data-i18n="aboutTitle">About</h1>
+          <div class="about-build" role="group" aria-label="Build information" data-i18n-aria="buildInformation">
+            <span><span data-i18n="versionLabel">Version</span> <strong id="aboutVersion">—</strong></span>
+            <span class="about-separator" aria-hidden="true">•</span>
+            <span><span data-i18n="builtLabel">Built</span> <strong id="aboutBuildDate">—</strong></span>
+          </div>
         </div>
 
-        <div class="community-grid">
-          <button class="community-card github" type="button" data-community-link="github" aria-label="Open GitHub project" data-i18n-aria="openGithub">
-            <span class="community-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" role="img">
-                <path d="M12 2.15a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.87c-2.78.61-3.37-1.18-3.37-1.18-.45-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.61.07-.61 1 .07 1.53 1.03 1.53 1.03.9 1.53 2.35 1.09 2.92.83.09-.65.35-1.09.64-1.34-2.22-.25-4.56-1.11-4.56-4.94 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.64 0 0 .84-.27 2.75 1.02A9.56 9.56 0 0 1 12 7c.85 0 1.69.11 2.48.33 1.91-1.3 2.75-1.02 2.75-1.02.55 1.37.2 2.39.1 2.64.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.68-4.57 4.93.36.31.68.92.68 1.86v2.74c0 .27.18.58.69.48A10 10 0 0 0 12 2.15Z"/>
-              </svg>
-            </span>
-            <span class="community-copy"><strong class="preserve-ltr">GitHub</strong><small data-i18n="githubDescription">Project source and releases</small></span>
-            <span class="community-arrow">↗</span>
-          </button>
-
-          <button class="community-card discord" type="button" data-community-link="discord" aria-label="Open Discord community" data-i18n-aria="openDiscord">
-            <span class="community-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" role="img">
-                <path d="M19.55 5.34A16.8 16.8 0 0 0 15.44 4l-.5 1.02a15.5 15.5 0 0 0-5.88 0L8.55 4a16.7 16.7 0 0 0-4.1 1.35C1.85 9.17 1.15 12.9 1.5 16.58a16.9 16.9 0 0 0 5.04 2.55l1.23-1.67a10.8 10.8 0 0 1-1.93-.94l.47-.36a12.05 12.05 0 0 0 11.38 0l.48.36c-.62.37-1.27.69-1.94.94l1.23 1.67a16.9 16.9 0 0 0 5.04-2.55c.42-4.27-.72-7.97-2.95-11.24ZM8.4 14.35c-1.08 0-1.97-.99-1.97-2.2 0-1.22.87-2.21 1.97-2.21 1.11 0 2 .99 1.98 2.21 0 1.21-.87 2.2-1.98 2.2Zm7.2 0c-1.08 0-1.97-.99-1.97-2.2 0-1.22.87-2.21 1.97-2.21 1.11 0 2 .99 1.98 2.21 0 1.21-.87 2.2-1.98 2.2Z"/>
-              </svg>
-            </span>
-            <span class="community-copy"><strong class="preserve-ltr">Discord</strong><small data-i18n="discordDescription">Community and support</small></span>
-            <span class="community-arrow">↗</span>
-          </button>
-        </div>
-
-        <article class="update-card" aria-labelledby="updateCardTitle">
+        <article class="surface-card update-card" aria-labelledby="updateCardTitle">
           <span class="update-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" role="img">
               <path d="M20 7v5h-5M4 17v-5h5M18.2 9A7 7 0 0 0 6.6 6.6L4 9M5.8 15A7 7 0 0 0 17.4 17.4L20 15"/>
@@ -377,7 +411,7 @@
             <strong id="updateCardTitle" data-i18n="updatesTitle">Updates</strong>
             <small id="updateStatusText" data-i18n="updatesIdle">Check GitHub for new releases.</small>
             <details class="update-release-notes hidden" id="updateReleaseNotes">
-              <summary id="updateReleaseNotesSummary">Release notes</summary>
+              <summary id="updateReleaseNotesSummary" data-i18n="releaseNotes">Release notes</summary>
               <p id="updateReleaseNotesText"></p>
             </details>
             <span class="update-progress hidden" id="updateProgress" aria-hidden="true">
@@ -391,12 +425,29 @@
           </span>
         </article>
 
-        <footer class="about-meta" aria-label="Build information" data-i18n-aria="buildInformation">
-          <div class="about-build">
-            <span><span data-i18n="versionLabel">Version</span> <strong id="aboutVersion">—</strong></span>
-            <span class="about-separator" aria-hidden="true">•</span>
-            <span><span data-i18n="builtLabel">Built</span> <strong id="aboutBuildDate">—</strong></span>
-          </div>
+        <div class="community-grid">
+          <button class="community-card github" type="button" data-community-link="github" aria-label="Open GitHub project" data-i18n-aria="openGithub">
+            <span class="community-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" role="img">
+                <path d="M12 2.15a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.87c-2.78.61-3.37-1.18-3.37-1.18-.45-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.61.07-.61 1 .07 1.53 1.03 1.53 1.03.9 1.53 2.35 1.09 2.92.83.09-.65.35-1.09.64-1.34-2.22-.25-4.56-1.11-4.56-4.94 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.64 0 0 .84-.27 2.75 1.02A9.56 9.56 0 0 1 12 7c.85 0 1.69.11 2.48.33 1.91-1.3 2.75-1.02 2.75-1.02.55 1.37.2 2.39.1 2.64.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.68-4.57 4.93.36.31.68.92.68 1.86v2.74c0 .27.18.58.69.48A10 10 0 0 0 12 2.15Z"/>
+              </svg>
+            </span>
+            <span class="community-copy"><strong class="preserve-ltr">GitHub</strong><small data-i18n="githubDescription">Project source and releases</small></span>
+            <svg class="community-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg>
+          </button>
+
+          <button class="community-card discord" type="button" data-community-link="discord" aria-label="Open Discord community" data-i18n-aria="openDiscord">
+            <span class="community-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" role="img">
+                <path d="M19.55 5.34A16.8 16.8 0 0 0 15.44 4l-.5 1.02a15.5 15.5 0 0 0-5.88 0L8.55 4a16.7 16.7 0 0 0-4.1 1.35C1.85 9.17 1.15 12.9 1.5 16.58a16.9 16.9 0 0 0 5.04 2.55l1.23-1.67a10.8 10.8 0 0 1-1.93-.94l.47-.36a12.05 12.05 0 0 0 11.38 0l.48.36c-.62.37-1.27.69-1.94.94l1.23 1.67a16.9 16.9 0 0 0 5.04-2.55c.42-4.27-.72-7.97-2.95-11.24ZM8.4 14.35c-1.08 0-1.97-.99-1.97-2.2 0-1.22.87-2.21 1.97-2.21 1.11 0 2 .99 1.98 2.21 0 1.21-.87 2.2-1.98 2.2Zm7.2 0c-1.08 0-1.97-.99-1.97-2.2 0-1.22.87-2.21 1.97-2.21 1.11 0 2 .99 1.98 2.21 0 1.21-.87 2.2-1.98 2.2Z"/>
+              </svg>
+            </span>
+            <span class="community-copy"><strong class="preserve-ltr">Discord</strong><small data-i18n="discordDescription">Character macros and support</small></span>
+            <svg class="community-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg>
+          </button>
+        </div>
+
+        <footer class="about-meta">
           <div class="about-copyright" id="aboutCopyright">© 2026 Macro Manager. All rights reserved.</div>
         </footer>
       </section>
@@ -409,7 +460,7 @@
       <h2 id="hotkeyModalTitle" data-i18n="pressKey">Press a key</h2>
       <div class="key-capture" id="capturedKey">…</div>
       <p data-i18n="hotkeyModalHelp">Press a keyboard key or a mouse side button. Press Escape to cancel.</p>
-      <button class="secondary-button" id="cancelHotkeyButton">Cancel</button>
+      <button class="secondary-button" id="cancelHotkeyButton" data-i18n="cancel">Cancel</button>
     </div>
   </div>
 
@@ -418,119 +469,130 @@
     <form class="macro-editor-shell" id="macroEditorForm" role="dialog" aria-modal="true" aria-labelledby="macroEditorTitle">
       <header class="macro-editor-header">
         <div class="macro-editor-heading">
-          <h2 id="macroEditorTitle">Edit macro</h2>
+          <h2 id="macroEditorTitle" data-i18n="editMacro">Edit macro</h2>
         </div>
         <div class="macro-editor-header-actions">
-          <button class="macro-editor-details-toggle" id="toggleMacroDetailsButton" type="button" aria-pressed="false" aria-controls="macroEditorDetails" title="Collapse macro details">
-            <svg class="macro-editor-details-toggle-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="m4.5 6 3.5 3.5L11.5 6" /></svg>
-            <span id="macroEditorDetailsToggleLabel">Collapse</span>
-          </button>
-          <button class="macro-editor-close" id="closeMacroEditorButton" type="button" aria-label="Close editor">×</button>
+          <button class="window-button minimize" type="button" data-window-action="minimize" aria-label="Minimize" title="Minimize" data-i18n-aria="minimize" data-i18n-title="minimize"><span class="window-glyph" aria-hidden="true"></span></button>
+          <button class="window-button maximize" type="button" data-window-action="maximize" aria-label="Restore" title="Restore" data-i18n-aria="restore" data-i18n-title="restore"><span class="window-glyph" aria-hidden="true"></span></button>
+          <button class="macro-editor-close" id="closeMacroEditorButton" type="button" aria-label="Close editor" data-i18n-aria="closeEditor">×</button>
+        </div>
+        <div class="macro-summary" id="macroSequenceSummary" aria-label="Macro action sequence" data-i18n-aria="macroActionSequence">
+          <div class="macro-summary-label">
+            <strong data-i18n="sequence">Sequence</strong>
+          </div>
+          <div class="macro-summary-tokens" id="macroSequenceTokens" role="group" aria-label="Select a sequence step" data-i18n-aria="selectSequenceStep"></div>
         </div>
       </header>
 
       <div class="macro-editor-content">
-        <aside class="macro-editor-details" id="macroEditorDetails" aria-label="Macro details">
+        <aside class="macro-editor-details" id="macroEditorDetails" aria-label="Macro details" data-i18n-aria="macroDetails">
           <div class="macro-editor-character">
-            <span>Character</span>
+            <span data-i18n="character">Character</span>
             <strong id="macroEditorCharacter">—</strong>
           </div>
 
           <label class="macro-editor-field">
-            <span>Macro name</span>
+            <span data-i18n="macroName">Macro name</span>
             <input id="macroEditorName" type="text" maxlength="60" autocomplete="off" required />
           </label>
 
           <label class="macro-editor-field">
-            <span>Description <small class="macro-field-note">(Optional)</small></span>
+            <span><span data-i18n="description">Description</span> <small class="macro-field-note" data-i18n="optional">(Optional)</small></span>
             <input id="macroEditorDescription" type="text" maxlength="80" autocomplete="off" />
           </label>
 
           <div class="macro-editor-tag-row">
             <label class="macro-editor-field macro-editor-fps-field">
-              <span>FPS Tag <small class="macro-field-note">(Optional)</small></span>
-              <select id="macroEditorFpsTag">
-                <option value="">None</option>
-                <option value="60 FPS">60 FPS</option>
-                <option value="120 FPS">120 FPS</option>
-                <option value="240 FPS">240 FPS</option>
-              </select>
+              <span><span data-i18n="tags">Tags</span> <small class="macro-field-note" data-i18n="optional">(Optional)</small></span>
+              <input id="macroEditorFpsTag" type="text" maxlength="128" list="macroTagSuggestions" placeholder="Any tag; separate with commas" autocomplete="off" data-i18n-placeholder="tagsPlaceholder" />
+              <datalist id="macroTagSuggestions">
+                <option value="60 FPS"></option>
+                <option value="120 FPS"></option>
+                <option value="240 FPS"></option>
+              </datalist>
             </label>
 
             <label class="macro-editor-testing" for="macroEditorTestingTag" tabindex="0" aria-describedby="macroTestingTooltip">
               <input id="macroEditorTestingTag" type="checkbox" />
-              <strong>Testing</strong>
-              <span class="macro-testing-tooltip" id="macroTestingTooltip" role="tooltip">Mark this macro as experimental</span>
+              <strong data-i18n="testing">Testing</strong>
+              <span class="macro-testing-tooltip" id="macroTestingTooltip" role="tooltip" data-i18n="testingTooltip">Mark this macro as experimental</span>
             </label>
           </div>
 
           <div class="macro-trigger-field">
             <div class="macro-trigger-actions">
-              <button id="macroTriggerCaptureButton" type="button"><strong id="macroTriggerValue">Choose custom hotkey</strong></button>
-              <button id="macroTriggerClearButton" type="button" aria-label="Clear custom hotkey" title="Clear custom hotkey">×</button>
+              <button id="macroTriggerCaptureButton" type="button"><strong id="macroTriggerValue" data-i18n="chooseCustomHotkey">Choose custom hotkey</strong></button>
+              <button id="macroTriggerClearButton" type="button" aria-label="Clear custom hotkey" title="Clear custom hotkey" data-i18n-aria="clearCustomHotkey" data-i18n-title="clearCustomHotkey">×</button>
             </div>
           </div>
 
-          <section class="macro-recorder" id="macroRecorderPanel" aria-labelledby="macroRecorderTitle">
-            <div class="macro-recorder-heading">
+          <details class="macro-recorder" id="macroRecorderPanel">
+            <summary class="macro-recorder-heading">
               <span class="macro-recorder-dot" aria-hidden="true"></span>
               <div>
-                <strong id="macroRecorderTitle">Input recorder</strong>
-                <small id="macroRecorderStatus" aria-live="polite">Ready</small>
+                <strong id="macroRecorderTitle" data-i18n="inputRecorder">Input recorder</strong>
+                <small id="macroRecorderStatus" aria-live="polite" data-i18n="ready">Ready</small>
               </div>
-            </div>
-            <button class="macro-recorder-toggle" id="macroRecorderToggleButton" type="button">Start recording</button>
+            </summary>
+            <button class="macro-recorder-toggle" id="macroRecorderToggleButton" type="button" data-i18n="startRecording">Start recording</button>
 
             <div class="macro-recorder-settings">
               <label class="macro-recorder-window">
                 <input id="macroRecorderLastWindow" type="checkbox" checked />
-                <span>Keep only the last</span>
-                <input id="macroRecorderWindowSeconds" type="number" min="1" max="600" step="1" value="30" aria-label="Recording window in seconds" />
-                <span>seconds</span>
+                <span data-i18n="keepOnlyLast">Keep only the last</span>
+                <input id="macroRecorderWindowSeconds" type="number" min="1" max="600" step="1" value="30" aria-label="Recording window in seconds" data-i18n-aria="recordingWindowSeconds" />
+                <span data-i18n="seconds">seconds</span>
               </label>
               <details class="macro-recorder-key-filter">
-                <summary>Count selected keys only</summary>
+                <summary data-i18n="countSelectedKeys">Count selected keys only</summary>
                 <div class="macro-recorder-key-actions">
-                  <button id="macroRecorderSelectAll" type="button">All</button>
-                  <button id="macroRecorderSelectNone" type="button">None</button>
+                  <button id="macroRecorderSelectAll" type="button" data-i18n="all">All</button>
+                  <button id="macroRecorderSelectNone" type="button" data-i18n="none">None</button>
                 </div>
                 <div class="macro-recorder-keys" id="macroRecorderKeys"></div>
               </details>
             </div>
-          </section>
+          </details>
 
           <div class="macro-editor-warning hidden" id="macroEditorWarning"></div>
         </aside>
 
+        <div class="macro-editor-details-rail" id="macroDetailsRail">
+          <button class="macro-editor-details-toggle" id="toggleMacroDetailsButton" type="button" aria-expanded="true" aria-controls="macroEditorDetails" aria-label="Hide macro details" title="Hide macro details" data-i18n-aria="macroDetailsToggleHide" data-i18n-title="macroDetailsToggleHide">
+            <svg class="macro-editor-details-toggle-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="m10 4-4 4 4 4" /></svg>
+          </button>
+        </div>
+
         <section class="macro-sequence-panel" aria-labelledby="macroSequenceTitle">
           <div class="macro-sequence-heading">
             <div>
-              <span class="eyebrow">ACTION SEQUENCE</span>
-              <h3 id="macroSequenceTitle">Timeline</h3>
+              <span class="eyebrow" data-i18n="actionSequence">ACTION SEQUENCE</span>
+              <h3 id="macroSequenceTitle" data-i18n="timeline">Timeline</h3>
             </div>
             <div class="macro-sequence-stats">
-              <div class="macro-total-duration" id="macroEditorDuration" title="Configured time from the first event to the last event">
-                <span>Total duration</span>
+              <div class="macro-total-duration" id="macroEditorDuration" title="Configured time from the first event to the last event" data-i18n-title="configuredTimeTitle">
+                <span data-i18n="totalDuration">Total duration</span>
                 <strong id="macroEditorTotalDuration" aria-live="polite">0 ms</strong>
               </div>
               <span class="macro-event-count" id="macroEditorEventCount">0 events</span>
             </div>
           </div>
 
-          <div class="macro-event-list" id="macroEditorEvents" data-event-container="root"></div>
+          <div class="macro-time-overview" aria-label="Relative event durations" data-i18n-aria="relativeEventDurations"><div class="macro-time-scale"><span data-i18n="timing">Timing</span><small id="macroTimeScaleLabel" data-i18n="configuredDurations">Configured durations · click to select</small></div><div id="macroTimingBar" class="macro-timing-bar"></div></div>
+
+          <div class="macro-event-list" id="macroEditorEvents" data-event-container="root" tabindex="-1"></div>
           <div class="macro-editor-empty hidden" id="macroEditorEmpty">
-            <span aria-hidden="true">＋</span>
-            <strong>No events yet</strong>
-            <small>Add an input, delay, or loop to begin.</small>
+            <strong data-i18n="noEventsYet">No events yet</strong>
+            <small data-i18n="noEventsHelp">Add an input, delay, or loop to begin.</small>
           </div>
 
-          <div class="macro-add-toolbar" aria-label="Add event">
-            <span>Add event</span>
-            <button class="macro-clear-all" id="macroClearAllButton" type="button"><b>×</b> Clear all</button>
-            <button type="button" data-macro-add="input"><b>⌨</b> Input</button>
-            <button type="button" data-macro-add="delay"><b>◷</b> Delay</button>
-            <button type="button" data-macro-add="loop"><b>↻</b> Loop</button>
-            <button type="button" data-macro-add="note"><b>✎</b> Note</button>
+          <div class="macro-add-toolbar" aria-label="Add event" data-i18n-aria="addEvent">
+            <span data-i18n="addEvent">Add event</span>
+            <button type="button" data-macro-add="input"><b>⌨</b> <span data-i18n="input">Input</span></button>
+            <button type="button" data-macro-add="delay"><b>◷</b> <span data-i18n="delay">Delay</span></button>
+            <button type="button" data-macro-add="loop"><b>↻</b> <span data-i18n="loop">Loop</span></button>
+            <button type="button" data-macro-add="note"><b>✎</b> <span data-i18n="note">Note</span></button>
+            <div class="macro-danger-actions"><button class="macro-clear-all" id="macroClearAllButton" type="button" data-i18n="clearAll">Clear all</button></div>
           </div>
         </section>
       </div>
@@ -538,14 +600,21 @@
       <footer class="macro-editor-footer">
         <span class="hidden" id="macroEditorStatus"></span>
         <div>
-          <button class="secondary-button" id="cancelMacroEditorButton" type="button">Cancel</button>
-          <button class="secondary-button macro-preview-button" id="previewMacroEditorButton" type="button" title="Use the unsaved changes when you press the configured Trigger">Test changes</button>
-          <button class="primary-button" id="saveMacroEditorButton" type="submit">Save macro</button>
+          <button class="secondary-button" id="cancelMacroEditorButton" type="button" data-i18n="cancel">Cancel</button>
+          <button class="secondary-button macro-preview-button" id="previewMacroEditorButton" type="button" title="Use the unsaved changes when you press the configured Trigger" data-i18n-title="testChangesTitle" data-i18n="testChanges">Test changes</button>
+          <button class="primary-button" id="saveMacroEditorButton" type="submit" data-i18n="saveMacro">Save macro</button>
         </div>
       </footer>
     </form>
   </div>
 
+  <div class="modal-backdrop hidden" id="macroClearModal">
+    <div class="macro-unsaved-modal" role="alertdialog" aria-modal="true" aria-labelledby="macroClearTitle" aria-describedby="macroClearDescription">
+      <h2 id="macroClearTitle" data-i18n="clearAllEventsTitle">Clear all events?</h2>
+      <p id="macroClearDescription" data-i18n="clearAllEventsHelp">Remove all timeline events from this draft? You can undo this action.</p>
+      <div class="macro-unsaved-actions"><button class="secondary-button" id="cancelMacroClearButton" type="button" data-i18n="cancel">Cancel</button><button class="danger-button" id="confirmMacroClearButton" type="button" data-i18n="clearAllEvents">Clear all events</button></div>
+    </div>
+  </div>
   <div class="modal-backdrop hidden" id="macroUnsavedModal">
     <div class="macro-unsaved-modal" role="alertdialog" aria-modal="true" aria-labelledby="macroUnsavedTitle" aria-describedby="macroUnsavedDescription">
       <div class="macro-unsaved-icon" aria-hidden="true">
@@ -555,12 +624,12 @@
           <path d="M12 17.5h.01"/>
         </svg>
       </div>
-      <span class="eyebrow">UNSAVED CHANGES</span>
-      <h2 id="macroUnsavedTitle">Discard your changes?</h2>
-      <p id="macroUnsavedDescription">This macro has changes that have not been saved. Leaving now will permanently discard them.</p>
+      <span class="eyebrow" data-i18n="unsavedChanges">UNSAVED CHANGES</span>
+      <h2 id="macroUnsavedTitle" data-i18n="discardChangesTitle">Discard your changes?</h2>
+      <p id="macroUnsavedDescription" data-i18n="discardChangesHelp">This macro has changes that have not been saved. Leaving now will permanently discard them.</p>
       <div class="macro-unsaved-actions">
-        <button class="secondary-button" id="keepEditingMacroButton" type="button">Keep editing</button>
-        <button class="danger-button" id="discardMacroChangesButton" type="button">Discard changes</button>
+        <button class="secondary-button" id="keepEditingMacroButton" type="button" data-i18n="keepEditing">Keep editing</button>
+        <button class="danger-button" id="discardMacroChangesButton" type="button" data-i18n="discardChanges">Discard changes</button>
       </div>
     </div>
   </div>
@@ -573,43 +642,43 @@
           <path d="M16 7V6a2 2 0 0 0-2-2H7a3 3 0 0 0-3 3v7a2 2 0 0 0 2 2"/>
         </svg>
       </div>
-      <span class="eyebrow">IMPORT CONFLICT</span>
-      <h2 id="importConflictTitle">Macro already exists</h2>
-      <p id="importConflictDescription">A macro with the same name, description, and tags already exists.</p>
+      <span class="eyebrow" data-i18n="importConflictEyebrow">IMPORT CONFLICT</span>
+      <h2 id="importConflictTitle" data-i18n="macroExists">Macro already exists</h2>
+      <p id="importConflictDescription" data-i18n="macroExistsHelp">A macro with the same name, description, and tags already exists.</p>
 
       <div class="import-conflict-existing">
-        <span>Existing macro</span>
+        <span data-i18n="existingMacro">Existing macro</span>
         <strong class="preserve-ltr" id="importConflictMacroName">Macro</strong>
-        <small>Character: <b class="preserve-ltr" id="importConflictCharacter">Character</b></small>
+        <small><span data-i18n="characterLabel">Character:</span> <b class="preserve-ltr" id="importConflictCharacter">Character</b></small>
       </div>
 
       <label class="import-conflict-name" for="importConflictNameInput">
-        <span>New name</span>
+        <span data-i18n="newName">New name</span>
         <input id="importConflictNameInput" type="text" maxlength="60" autocomplete="off" spellcheck="false" />
       </label>
       <p class="import-conflict-error hidden" id="importConflictError" role="alert"></p>
-      <p class="import-conflict-protected hidden" id="importConflictProtected">Built-in macros are protected. Enter a different name or cancel.</p>
+      <p class="import-conflict-protected hidden" id="importConflictProtected" data-i18n="builtInProtected">Built-in macros are protected. Enter a different name or cancel.</p>
 
       <div class="import-conflict-actions">
-        <button class="secondary-button" id="cancelImportConflictButton" type="button">Cancel</button>
-        <button class="secondary-button import-conflict-rename" id="renameImportConflictButton" type="button">Change name</button>
-        <button class="primary-button import-conflict-replace" id="replaceImportConflictButton" type="button">Replace</button>
+        <button class="secondary-button" id="cancelImportConflictButton" type="button" data-i18n="cancel">Cancel</button>
+        <button class="secondary-button import-conflict-rename" id="renameImportConflictButton" type="button" data-i18n="changeName">Change name</button>
+        <button class="primary-button import-conflict-replace" id="replaceImportConflictButton" type="button" data-i18n="replace">Replace</button>
       </div>
     </div>
   </div>
 
   <div class="modal-backdrop hidden" id="macroDeleteModal">
     <div class="hotkey-modal delete-modal" role="dialog" aria-modal="true" aria-labelledby="macroDeleteTitle">
-      <span class="eyebrow">DELETE MACRO</span>
-      <h2 id="macroDeleteTitle">Delete macro?</h2>
-      <p>
+      <span class="eyebrow" data-i18n="deleteMacroEyebrow">DELETE MACRO</span>
+      <h2 id="macroDeleteTitle" data-i18n="deleteMacroTitle">Delete macro?</h2>
+      <p id="macroDeleteMessage">
         Remove <strong class="preserve-ltr" id="macroDeleteName">Macro</strong>
         from <strong class="preserve-ltr" id="macroDeleteCharacter">Character</strong>?
       </p>
-      <p class="delete-warning">Its macro folder and registry entry will be permanently deleted. If this is the final macro, the character card will remain available.</p>
+      <p class="delete-warning" data-i18n="deleteMacroWarning">Its macro folder and registry entry will be permanently deleted. If this is the final macro, the character card will remain available.</p>
       <div class="import-actions">
-        <button class="secondary-button" id="cancelMacroDeleteButton" type="button">Cancel</button>
-        <button class="danger-button" id="confirmMacroDeleteButton" type="button">Delete</button>
+        <button class="secondary-button" id="cancelMacroDeleteButton" type="button" data-i18n="cancel">Cancel</button>
+        <button class="danger-button" id="confirmMacroDeleteButton" type="button" data-i18n="delete">Delete</button>
       </div>
     </div>
   </div>
@@ -619,21 +688,21 @@
       <span class="update-prompt-icon" aria-hidden="true">
         <svg viewBox="0 0 24 24"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 19h14"/></svg>
       </span>
-      <span class="eyebrow">UPDATE AVAILABLE</span>
-      <h2 id="updatePromptTitle">A new version is ready</h2>
-      <p id="updatePromptDescription">Update Macro Manager now to get the latest improvements and fixes.</p>
+      <span class="eyebrow" data-i18n="updateAvailable">UPDATE AVAILABLE</span>
+      <h2 id="updatePromptTitle" data-i18n="newVersionReady">A new version is ready</h2>
+      <p id="updatePromptDescription" data-i18n="updatePromptHelp">Update Macro Manager now to get the latest improvements and fixes.</p>
       <div class="update-prompt-version">
-        <span>Available version</span>
+        <span data-i18n="availableVersion">Available version</span>
         <strong id="updatePromptVersion">—</strong>
       </div>
       <div class="update-prompt-actions">
-        <button class="secondary-button" id="remindUpdateLaterButton" type="button">Remind me later</button>
-        <button class="primary-button" id="updateNowButton" type="button">Update now</button>
+        <button class="secondary-button" id="remindUpdateLaterButton" type="button" data-i18n="remindLater">Remind me later</button>
+        <button class="primary-button" id="updateNowButton" type="button" data-i18n="updateNow">Update now</button>
       </div>
     </div>
   </div>
 
   <div class="toast-container" id="toastContainer"></div>
-  <script src="app.js?v=1.7.7-ui-refresh-12"></script>
+  <script src="app.js?v=1.7.8-i18n-3"></script>
 </body>
 </html>
